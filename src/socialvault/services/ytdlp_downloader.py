@@ -74,7 +74,11 @@ class YtDlpDownloader:
             "merge_output_format": self.settings.get("preferred_format", "mp4"),
             "ffmpeg_location": self.settings.get("ffmpeg_location"),
         }
-        cookie_file = self.settings.get("youtube_cookies_file") if platform == "youtube" else None
+        cookie_setting = {
+            "youtube": "youtube_cookies_file",
+            "instagram": "instagram_cookies_file",
+        }.get(platform)
+        cookie_file = self.settings.get(cookie_setting) if cookie_setting else None
         if cookie_file:
             cookie_path = Path(cookie_file).expanduser()
             if not cookie_path.is_file():
