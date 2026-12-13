@@ -1,8 +1,28 @@
+import logging
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 from yt_dlp import YoutubeDL
 
 from .base import PlatformAdapter
+
+
+class _YtDlpLogger:
+    """Conecta los avisos del extractor con los logs de SocialVault."""
+
+    def __init__(self, logger: logging.Logger, context: str):
+        self.logger = logger
+        self.context = context
+
+    def debug(self, message):
+        if message and not str(message).startswith("[debug]"):
+            self.logger.debug("yt-dlp [%s]: %s", self.context, message)
+
+    def warning(self, message):
+        self.logger.warning("yt-dlp [%s]: %s", self.context, message)
+
+    def error(self, message):
+        self.logger.error("yt-dlp [%s]: %s", self.context, message)
 
 
 class YtDlpAdapter(PlatformAdapter):
@@ -14,6 +34,10 @@ class YtDlpAdapter(PlatformAdapter):
 
     platform = ""
 
+    def __init__(self, settings: dict | None = None):
+        self.settings = settings or {}
+        self.logger = logging.getLogger("socialvault.extractor")
+
     def validate_url(self, url: str) -> bool:
         from ..utils.validators import validate_channel_url
 
@@ -24,7 +48,7 @@ class YtDlpAdapter(PlatformAdapter):
             return False
 
     def _listing_urls(self, channel_url: str) -> list[str]:
-        """Devuelve las secciones que deben consultarse para descubrir contenido."""
+        """Devuelve la URL canónica de descubrimiento de cada plataforma."""
         parts = urlsplit(channel_url.strip())
         path = parts.path.rstrip("/")
 
@@ -33,20 +57,37 @@ class YtDlpAdapter(PlatformAdapter):
             clean_path = path or "/"
             return [urlunsplit((parts.scheme, parts.netloc, clean_path + "/", "", ""))]
 
-        if self.platform != "youtube" or not path:
+        if self.platform != "youtube":
             return [channel_url]
 
+        # La URL raíz del canal hace que yt-dlp use la lista general de subidas
+        # (uploads playlist), que incluye vídeos y Shorts. Las pestañas /videos
+        # y /shorts pueden omitir parte del historial y no deben ser la fuente
+        # principal de descubrimiento.
+        tab_names = {"videos", "shorts", "streams", "live", "featured", "playlists"}
         segments = path.split("/")
-        last = segments[-1]
-        is_channel_root = (
-            last.startswith("@")
-            or (len(segments) >= 3 and segments[-2] in {"channel", "c", "user"})
-        )
-        if is_channel_root:
-            base = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
-            # YouTube separa vídeos normales y Shorts en pestañas distintas.
-            return [base + "/videos", base + "/shorts"]
-        return [channel_url]
+        if segments and segments[-1].lower() in tab_names:
+            path = "/".join(segments[:-1]).rstrip("/") or "/"
+
+        if not path:
+            path = "/"
+        return [urlunsplit((parts.scheme, parts.netloc, path, "", ""))]
+
+    def _cookie_options(self) -> dict:
+        setting_name = {
+            "youtube": "youtube_cookies_file",
+            "instagram": "instagram_cookies_file",
+        }.get(self.platform)
+        cookie_file = self.settings.get(setting_name) if setting_name else None
+        if not cookie_file:
+            return {}
+
+        cookie_path = Path(cookie_file).expanduser()
+        if not cookie_path.is_file():
+            raise FileNotFoundError(
+                f"No existe el archivo de cookies configurado para {self.platform}: {cookie_path}"
+            )
+        return {"cookiefile": str(cookie_path.resolve())}
 
     def _video_url(self, entry: dict) -> str | None:
         url = entry.get("webpage_url") or entry.get("original_url") or entry.get("url")
@@ -64,22 +105,30 @@ class YtDlpAdapter(PlatformAdapter):
     def list_posts(self, channel_url: str) -> list[dict]:
         options = {
             "quiet": True,
-            "no_warnings": True,
+            "no_warnings": False,
             "skip_download": True,
             "extract_flat": True,
             "ignoreerrors": True,
+            "extractor_retries": 2,
+            "socket_timeout": 30,
         }
+        options.update(self._cookie_options())
+
         posts: list[dict] = []
         seen: set[str] = set()
 
-        # Consultar ambas pestañas evita omitir Shorts de los canales.
         for listing_url in self._listing_urls(channel_url):
-            with YoutubeDL(options) as ydl:
+            context = f"{self.platform}:{listing_url}"
+            self.logger.info("Iniciando descubrimiento con yt-dlp: %s", context)
+            ydl_options = options | {"logger": _YtDlpLogger(self.logger, context)}
+            with YoutubeDL(ydl_options) as ydl:
                 info = ydl.extract_info(listing_url, download=False)
 
             if not info:
+                self.logger.warning("yt-dlp no devolvió metadatos para %s", context)
                 continue
 
+            advertised_count = info.get("playlist_count")
             pending = list(info.get("entries") or [info])
             while pending:
                 entry = pending.pop(0)
@@ -100,4 +149,28 @@ class YtDlpAdapter(PlatformAdapter):
                 seen.add(url)
                 posts.append(item)
 
+            self.logger.info(
+                "Descubrimiento %s: yt-dlp entregó %s publicaciones (playlist_count=%s).",
+                context, len(posts), advertised_count if advertised_count is not None else "no disponible",
+            )
+            if isinstance(advertised_count, int) and advertised_count > len(posts):
+                self.logger.warning(
+                    "Posible historial incompleto en %s: YouTube anuncia %s elementos, "
+                    "pero yt-dlp solo entregó %s. Revisa la versión de yt-dlp y los avisos "
+                    "del extractor anteriores.",
+                    context, advertised_count, len(posts),
+                )
+
+        if self.platform == "instagram" and not posts:
+            self.logger.warning(
+                "Instagram no devolvió publicaciones para %s. El extractor de yt-dlp "
+                "puede estar bloqueado por cambios de Instagram o requerir una sesión "
+                "válida configurada mediante instagram_cookies_file.",
+                channel_url,
+            )
+
+        self.logger.info(
+            "Descubrimiento final %s: %s publicaciones únicas.",
+            self.platform, len(posts),
+        )
         return posts
