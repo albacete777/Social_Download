@@ -40,6 +40,7 @@ class YtDlpUpdateBot:
                 })
         except Exception:
             self.logger.exception("No se pudo enviar el aviso al webhook de actualizaciones.")
+            return False
 
     async def latest_version(self):
         async with httpx.AsyncClient(timeout=20) as client:
