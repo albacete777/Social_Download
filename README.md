@@ -122,11 +122,13 @@ Las cookies equivalen a credenciales de sesión: no las compartas, no las publiq
 
 SocialVault espera de forma aleatoria entre 15 y 45 segundos entre descargas (configurable en el instalador). Si yt-dlp detecta HTTP 429/throttling, se detiene toda la cola y aplica un backoff progresivo persistente: 5, 15, 30 y 120 minutos. Después reanuda automáticamente las tareas pendientes. No rota IP, no usa Tor ni fuerza reintentos durante el bloqueo.
 
-## Webhooks y avisos de actualización
+## Webhooks y actualizaciones automáticas
 
-En `setup.py` puedes elegir un webhook único o tres separados: descargas, actualizaciones y errores/advertencias. Los webhooks separados se guardan en `.env`; nunca publiques ese archivo.
+En `setup.py` puedes elegir un webhook único o tres separados: descargas, actualizaciones y errores/advertencias. Los webhooks y el token del bot se guardan en `.env`; nunca publiques ese archivo.
 
-Para el botón funcional **«Actualizar ahora»** debes crear una aplicación/bot en el [Portal de desarrolladores de Discord](https://discord.com/developers/applications), añadir el bot al servidor con permiso para ver y enviar mensajes en el canal elegido, y facilitar durante el setup el token del bot y el ID del canal. El bot comprueba PyPI cada seis horas, publica un aviso con `@everyone` cuando detecta una versión más reciente y añade el botón. Al pulsarlo ejecuta `python -m pip install --upgrade yt-dlp`, informa del resultado y recomienda reiniciar SocialVault para cargar el paquete actualizado. El token se guarda en `.env`. Si no configuras el bot, no habrá botón interactivo.
+Si activas las actualizaciones automáticas, SocialVault consulta PyPI periódicamente. Cuando detecta una versión nueva envía **un aviso** con la versión instalada, la nueva versión disponible y la hora prevista. La actualización se ejecuta automáticamente a las **03:00 o 04:00**, según lo elegido en el instalador, usando la hora local del equipo. Si detecta una versión después de esa hora, la programa para la siguiente madrugada. Al terminar envía otro aviso con la versión anterior y la nueva instalada. No hay botón de actualización manual ni menciones `@everyone`.
+
+La actualización espera a que termine cualquier descarga o consulta en curso. El estado de una actualización pendiente se conserva en `config/ytdlp_update_state.json`, por lo que no se pierde si reinicias SocialVault antes de la hora programada.
 
 
 ## Frecuencia de comprobación

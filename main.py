@@ -65,6 +65,7 @@ def main():
     db.initialize()
     session = db.Session()
     notifier = DiscordNotifier(settings["discord_enabled"], mode=settings.get("discord_webhook_mode", "single"))
+    operation_lock = threading.Lock()
 
     def run_monitor(force=False):
         # Cada ejecución del monitor usa su propia sesión: SQLAlchemy Session no
@@ -145,7 +146,7 @@ def main():
     scheduler.start()
     update_bot = None
     if settings.get("ytdlp_auto_update_check", True) and settings.get("discord_update_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN") and settings.get("discord_update_channel_id"):
-        update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"], settings.get("ytdlp_update_check_interval_seconds", 21600), operation_lock=operation_lock)
+        update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"], settings.get("ytdlp_update_check_interval_seconds", 21600), operation_lock=operation_lock, update_hour=settings.get("ytdlp_update_hour", 3))
         update_bot.start()
     stopping = False
 

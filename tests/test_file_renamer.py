@@ -1,4 +1,5 @@
 import sys
+import json
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
@@ -40,3 +41,32 @@ def test_rename_download_is_idempotent(tmp_path):
 
     assert renamed == media
     assert list(tmp_path.iterdir()) == [folder]
+
+
+
+def test_safe_filename_decodes_html_entities_and_preserves_entity_letters(tmp_path):
+    from socialvault.utils.validators import safe_filename
+
+    assert safe_filename("*&#x69;ve me and I'll make you anonymous") == "_ive me and I'll make you anonymous"
+    assert safe_filename("xylophone") == "xylophone"
+
+
+def test_rename_download_repairs_legacy_encoded_title_and_moves_old_folder(tmp_path):
+    from socialvault.utils.validators import safe_filename
+
+    old_folder = tmp_path / f"{safe_filename('*&#x69;ve me', 150)} [video123]"
+    old_folder.mkdir()
+    old_media = old_folder / f"{safe_filename('*&#x69;ve me', 150)} [video123].mp4"
+    old_media.write_bytes(b"video")
+    (old_folder / old_media.with_suffix(".json").name).write_text(
+        '{"title": "*&#x69;ve me", "filename": "old.mp4"}', encoding="utf-8"
+    )
+    (old_folder / "descripcion.txt").write_text("Descripción", encoding="utf-8")
+    repaired = Path(rename_download(old_media, "*&#x69;ve me", "video123"))
+
+    assert repaired.parent.name == "_ive me [video123]"
+    assert repaired.name == "_ive me [video123].mp4"
+    assert repaired.read_bytes() == b"video"
+    assert (repaired.parent / "descripcion.txt").read_text(encoding="utf-8") == "Descripción"
+    metadata = json.loads(repaired.with_suffix(".json").read_text(encoding="utf-8"))
+    assert metadata["title"] == "*ive me"

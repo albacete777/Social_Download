@@ -1,10 +1,13 @@
 import asyncio
+import json
 import logging
 import os
 import subprocess
 import sys
 import threading
+from datetime import datetime, timedelta
 from importlib.metadata import version
+from pathlib import Path
 
 import discord
 import httpx
@@ -12,37 +15,44 @@ from packaging.version import Version
 
 
 class YtDlpUpdateBot:
-    """Bot opcional que anuncia releases y permite actualizar yt-dlp desde Discord."""
+    """Detecta versiones nuevas y actualiza yt-dlp automáticamente durante la madrugada."""
 
-    def __init__(self, token, channel_id, interval=21600, operation_lock=None):
+    def __init__(self, token, channel_id, interval=21600, operation_lock=None,
+                 update_hour=3, state_path="config/ytdlp_update_state.json"):
         self.token, self.channel_id = token, int(channel_id)
         self.interval = max(3600, int(interval))
+        self.update_hour = int(update_hour) if int(update_hour) in (3, 4) else 3
+        self.state_path = Path(state_path)
         self.logger = logging.getLogger("socialvault.discord_updates")
         self.client = discord.Client(intents=discord.Intents.none())
         self.thread = None
         self._watch_task = None
-        self._last_notified = None
-        self._update_lock = threading.Lock()
         self.operation_lock = operation_lock or threading.Lock()
-        self._view_registered = False
-        self.view = UpdateNowView(self)
+        self.pending = self._load_state()
         self.client.event(self.on_ready)
 
-    async def _send_updates_webhook(self, message, everyone=False):
-        webhook = os.getenv("DISCORD_UPDATES_WEBHOOK_URL")
-        if not webhook:
-            return False
+    def _load_state(self):
         try:
-            async with httpx.AsyncClient(timeout=15) as client:
-                response = await client.post(webhook, json={
-                    "content": message[:1900],
-                    "allowed_mentions": {"parse": ["everyone"] if everyone else []},
-                })
-                response.raise_for_status()
-            return True
-        except Exception:
-            self.logger.exception("No se pudo enviar el aviso al webhook de actualizaciones.")
-            return False
+            data = json.loads(self.state_path.read_text(encoding="utf-8"))
+            pending = data.get("pending")
+            if pending and pending.get("new_version") and pending.get("scheduled_at"):
+                return pending
+        except (OSError, ValueError, TypeError):
+            pass
+        return None
+
+    def _save_state(self):
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        self.state_path.write_text(
+            json.dumps({"pending": self.pending}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    def _schedule_datetime(self, now):
+        scheduled = now.replace(hour=self.update_hour, minute=0, second=0, microsecond=0)
+        if scheduled <= now:
+            scheduled += timedelta(days=1)
+        return scheduled
 
     async def latest_version(self):
         async with httpx.AsyncClient(timeout=20) as client:
@@ -50,92 +60,126 @@ class YtDlpUpdateBot:
             response.raise_for_status()
             return response.json()["info"]["version"]
 
+    async def _notify(self, message):
+        webhook = os.getenv("DISCORD_UPDATES_WEBHOOK_URL")
+        if webhook:
+            try:
+                async with httpx.AsyncClient(timeout=15) as client:
+                    response = await client.post(webhook, json={
+                        "content": message[:1900],
+                        "allowed_mentions": {"parse": []},
+                    })
+                    response.raise_for_status()
+                    return True
+            except Exception:
+                self.logger.exception("No se pudo enviar el aviso al webhook de actualizaciones.")
+        try:
+            channel = self.client.get_channel(self.channel_id) or await self.client.fetch_channel(self.channel_id)
+            await channel.send(message[:1900], allowed_mentions=discord.AllowedMentions.none())
+            return True
+        except Exception:
+            self.logger.exception("No se pudo enviar el aviso al canal de Discord.")
+            return False
+
     async def on_ready(self):
         self.logger.info("Bot de actualizaciones Discord conectado.")
-        if not self._view_registered:
-            self.client.add_view(self.view)
-            self._view_registered = True
         if self._watch_task is None:
             self._watch_task = asyncio.create_task(self._watch())
 
-    async def _watch(self):
-        while not self.client.is_closed():
-            try:
-                current, latest = version("yt-dlp"), await self.latest_version()
-                if Version(latest) > Version(current) and latest != self._last_notified:
-                    channel = self.client.get_channel(self.channel_id) or await self.client.fetch_channel(self.channel_id)
-                    ping_sent = await self._send_updates_webhook(
-                        f"@everyone **Nueva versión de yt-dlp disponible**\\nInstalada: {current} · Disponible: {latest}",
-                        everyone=True,
-                    )
-                    alert = f"**Actualización disponible: yt-dlp {latest}**\\nPulsa el botón para actualizar ahora."
-                    if not ping_sent:
-                        alert = f"@everyone {alert}"
-                    await channel.send(
-                        alert,
-                        view=self.view,
-                        allowed_mentions=discord.AllowedMentions(everyone=not ping_sent),
-                    )
-                    self._last_notified = latest
-            except Exception:
-                self.logger.exception("Error comprobando la versión de yt-dlp.")
-            await asyncio.sleep(self.interval)
-
-    async def update_now(self, interaction):
-        if not self._update_lock.acquire(blocking=False):
-            await interaction.response.send_message("Ya hay una actualización en curso.", ephemeral=True)
+    async def _detect_update(self):
+        current = version("yt-dlp")
+        latest = await self.latest_version()
+        if Version(latest) <= Version(current):
             return
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        if self.pending and self.pending.get("new_version") == latest:
+            return
+        scheduled = self._schedule_datetime(datetime.now().astimezone())
+        self.pending = {
+            "old_version": current,
+            "new_version": latest,
+            "scheduled_at": scheduled.isoformat(),
+        }
+        self._save_state()
+        await self._notify(
+            f"**SocialVault — actualización de yt-dlp programada**\n"
+            f"Versión instalada: `{current}`\n"
+            f"Nueva versión: `{latest}`\n"
+            f"Se actualizará automáticamente esta madrugada a las **{self.update_hour:02d}:00** "
+            f"(hora local del equipo), para no interferir con las descargas."
+        )
+
+    async def _perform_scheduled_update(self):
+        pending = self.pending
+        if not pending:
+            return
+        old_version = pending.get("old_version") or version("yt-dlp")
+        new_version = pending.get("new_version")
         await asyncio.to_thread(self.operation_lock.acquire)
         try:
             process = await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp",
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+            )
             output, _ = await process.communicate()
-            tail = output.decode("utf-8", errors="replace")[-1000:]
             if process.returncode == 0:
-                current = version("yt-dlp")
-                await interaction.followup.send(
-                    f"**yt-dlp actualizado correctamente a {current}.** Reinicia SocialVault para cargar la nueva versión.",
-                    ephemeral=True)
-                await interaction.channel.send(f"SocialVault: actualización completada. yt-dlp {current}.")
-                await self._send_updates_webhook(f"**SocialVault: actualización completada. yt-dlp {current}.**")
+                installed_version = version("yt-dlp")
+                message = (
+                    "**SocialVault — actualización de yt-dlp completada**\n"
+                    f"Versión anterior: `{old_version}`\n"
+                    f"Versión nueva instalada: `{installed_version}`"
+                )
+                if new_version and Version(installed_version) < Version(new_version):
+                    message += "\nLa versión instalada todavía no coincide con la última detectada."
+                await self._notify(message)
+                self.logger.info("yt-dlp actualizado de %s a %s.", old_version, installed_version)
             else:
-                await interaction.followup.send(
-                    f"**La actualización ha fallado** (código {process.returncode}).\n```\n{tail}\n```",
-                    ephemeral=True)
-        except Exception as exc:
-            self.logger.exception("No se pudo actualizar yt-dlp.")
-            await interaction.followup.send(f"Error actualizando yt-dlp: {exc}", ephemeral=True)
+                tail = output.decode("utf-8", errors="replace")[-900:]
+                await self._notify(
+                    f"**SocialVault — no se pudo actualizar yt-dlp**\n"
+                    f"Versión anterior: `{old_version}` · Objetivo: `{new_version}`\n"
+                    f"```\n{tail}\n```"
+                )
+                self.logger.error("Falló la actualización programada de yt-dlp (código %s).", process.returncode)
+        except Exception:
+            self.logger.exception("Error durante la actualización programada de yt-dlp.")
+            await self._notify(
+                f"**SocialVault — error actualizando yt-dlp**\n"
+                f"Versión anterior: `{old_version}` · Objetivo: `{new_version}`"
+            )
         finally:
             self.operation_lock.release()
-            self._update_lock.release()
+            self.pending = None
+            self._save_state()
+
+    async def _watch(self):
+        loop = asyncio.get_running_loop()
+        next_check = loop.time()
+        while not self.client.is_closed():
+            try:
+                now = datetime.now().astimezone()
+                if self.pending:
+                    scheduled = datetime.fromisoformat(self.pending["scheduled_at"])
+                    if now >= scheduled:
+                        await self._perform_scheduled_update()
+                        next_check = loop.time()
+                if not self.pending and loop.time() >= next_check:
+                    await self._detect_update()
+                    next_check = loop.time() + self.interval
+            except Exception:
+                self.logger.exception("Error en el planificador de actualizaciones de yt-dlp.")
+                next_check = loop.time() + self.interval
+            await asyncio.sleep(30)
 
     def start(self):
         if not self.token or not self.channel_id:
             return False
         def runner():
             asyncio.run(self.client.start(self.token))
-        self.thread = threading.Thread(target=runner, name="socialvault-discord-bot", daemon=True)
+        self.thread = threading.Thread(target=runner, name="socialvault-discord-updater", daemon=True)
         self.thread.start()
         return True
 
     def close(self):
         if self.client.is_ready():
             asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
-
-
-class UpdateNowView(discord.ui.View):
-    def __init__(self, updater):
-        super().__init__(timeout=None)
-        self.add_item(UpdateNowButton(updater))
-
-
-class UpdateNowButton(discord.ui.Button):
-    def __init__(self, updater):
-        super().__init__(label="Actualizar ahora", style=discord.ButtonStyle.success,
-                         custom_id="socialvault:ytdlp:update")
-        self.updater = updater
-
-    async def callback(self, interaction):
-        await self.updater.update_now(interaction)

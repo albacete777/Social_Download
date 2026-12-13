@@ -93,13 +93,15 @@ def configure_discord(settings):
             values[key] = hook
         _save_env(values)
     settings["discord_enabled"] = True
-    if Confirm.ask("¿Configurar el bot Discord para avisos de yt-dlp con botón «Actualizar ahora»?", default=False):
+    if Confirm.ask("¿Configurar avisos automáticos de actualización de yt-dlp por Discord?", default=False):
         token = Prompt.ask("Token del bot (se guardará en .env)", password=True).strip()
         channel = Prompt.ask("ID del canal de Discord donde publicará avisos").strip()
         if token and channel.isdigit():
             _save_env({"DISCORD_BOT_TOKEN": token})
             settings["discord_update_bot_enabled"] = True
             settings["discord_update_channel_id"] = int(channel)
+            hour = Prompt.ask("¿A qué hora debe actualizarse yt-dlp?", choices=["03:00", "04:00"], default="03:00")
+            settings["ytdlp_update_hour"] = int(hour.split(":")[0])
         else:
             settings["discord_update_bot_enabled"] = False
             console.print("[yellow]Token o ID inválido; el botón interactivo queda desactivado.[/yellow]")
@@ -116,7 +118,7 @@ def configure_advanced_settings(settings):
             console.print("[yellow]No se encontró el archivo; las cookies quedan desactivadas.[/yellow]")
     else:
         settings["youtube_cookies_file"] = None
-    settings["ytdlp_auto_update_check"] = bool(settings.get("discord_update_bot_enabled")) and Confirm.ask("¿Comprobar nuevas versiones de yt-dlp automáticamente? (requiere el bot)", default=True)
+    settings["ytdlp_auto_update_check"] = bool(settings.get("discord_update_bot_enabled")) and Confirm.ask("¿Detectar versiones nuevas y programar la actualización de madrugada?", default=True)
     settings["download_pause_min_seconds"] = int(Prompt.ask("Pausa mínima entre descargas (segundos)", default=str(settings.get("download_pause_min_seconds", 15))))
     settings["download_pause_max_seconds"] = int(Prompt.ask("Pausa máxima entre descargas (segundos)", default=str(settings.get("download_pause_max_seconds", 45))))
     settings["minimum_channel_check_interval_seconds"] = int(Prompt.ask("Intervalo mínimo entre consultas a cada canal (segundos)", default=str(settings.get("minimum_channel_check_interval_seconds", 900))))

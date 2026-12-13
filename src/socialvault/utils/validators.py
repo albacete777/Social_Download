@@ -1,11 +1,14 @@
 from urllib.parse import urlparse
+import html
 import re
+import unicodedata
 
 PLATFORM_DOMAINS = {
     "youtube": {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"},
     "instagram": {"instagram.com", "www.instagram.com"},
     "tiktok": {"tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"},
 }
+
 
 def detect_platform(url: str) -> str:
     parsed = urlparse(url.strip())
@@ -16,6 +19,7 @@ def detect_platform(url: str) -> str:
         if host in domains:
             return platform
     raise ValueError(f"Plataforma no admitida: {host}")
+
 
 def validate_channel_url(url: str) -> tuple[str, str]:
     platform = detect_platform(url)
@@ -28,6 +32,19 @@ def validate_channel_url(url: str) -> tuple[str, str]:
         raise ValueError("Se necesita una URL de perfil de TikTok.")
     return platform, url.strip()
 
+
+def normalize_title(value: str | None) -> str | None:
+    """Decodifica entidades HTML y normaliza texto antes de crear nombres."""
+    if value is None:
+        return None
+    text = html.unescape(str(value))
+    text = unicodedata.normalize("NFC", text)
+    text = re.sub(r"[\\u200b-\\u200f\\u202a-\\u202e\\ufeff]", "", text)
+    return text.strip()
+
+
 def safe_filename(value: str, max_length: int = 120) -> str:
+    value = normalize_title(value) or ""
+    # Solo se sustituyen caracteres realmente prohibidos y controles ASCII.
     value = re.sub(r'[<>:"/\\\\|?*\\x00-\\x1f]', "_", value).strip(" .")
     return (value or "sin_titulo")[:max_length]

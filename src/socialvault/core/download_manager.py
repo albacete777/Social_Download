@@ -7,6 +7,7 @@ from ..services.file_manager import creator_directory, download_directory
 from ..services.metadata import write_metadata
 from ..services.instagram_archive import save_instagram_archive
 from ..services.rate_limit_guard import RateLimitGuard
+from ..utils.validators import normalize_title
 
 
 class DownloadManager:
@@ -71,7 +72,7 @@ class DownloadManager:
             )
             self.rate_guard.reset()
             info = result.get("info") or {}
-            post.title = post.title or info.get("title")
+            post.title = normalize_title(post.title or info.get("title"))
             post.description = post.description or info.get("description")
             metadata_path = Path(result["path"]).with_suffix(".json")
             write_metadata(

@@ -6,6 +6,7 @@ from ..platforms.instagram import InstagramAdapter
 from ..platforms.tiktok import TikTokAdapter
 from ..services.history_logger import HistoryLogger
 from ..services.file_manager import creator_directory
+from ..utils.validators import normalize_title
 from .queue_manager import QueueManager
 
 ADAPTERS = {"youtube": YouTubeAdapter, "instagram": InstagramAdapter, "tiktok": TikTokAdapter}
@@ -67,7 +68,7 @@ class Monitor:
                 platform=channel.platform,
                 channel_id=channel.id,
                 original_id=original_id,
-                title=item.get("title"),
+                title=normalize_title(item.get("title")),
                 url=url,
                 description=item.get("description"),
                 published_at=item.get("upload_date"),
