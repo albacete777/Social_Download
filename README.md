@@ -127,3 +127,8 @@ SocialVault espera de forma aleatoria entre 15 y 45 segundos entre descargas (co
 En `setup.py` puedes elegir un webhook único o tres separados: descargas, actualizaciones y errores/advertencias. Los webhooks separados se guardan en `.env`; nunca publiques ese archivo.
 
 Para el botón funcional **«Actualizar ahora»** debes crear una aplicación/bot en el [Portal de desarrolladores de Discord](https://discord.com/developers/applications), añadir el bot al servidor con permiso para ver y enviar mensajes en el canal elegido, y facilitar durante el setup el token del bot y el ID del canal. El bot comprueba PyPI cada seis horas, publica un aviso con `@everyone` cuando detecta una versión más reciente y añade el botón. Al pulsarlo ejecuta `python -m pip install --upgrade yt-dlp`, informa del resultado y recomienda reiniciar SocialVault para cargar el paquete actualizado. El token se guarda en `.env`. Si no configuras el bot, no habrá botón interactivo.
+
+
+## Frecuencia de comprobación
+
+El intervalo del programador y el intervalo mínimo por canal son independientes. Por defecto, aunque el programador despierte cada cinco minutos, cada perfil se consulta como máximo una vez cada quince minutos. Puedes cambiarlo en el instalador mediante «Intervalo mínimo entre consultas a cada canal». `--check-now` fuerza una comprobación inmediata.

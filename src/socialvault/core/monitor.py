@@ -12,15 +12,24 @@ ADAPTERS = {"youtube": YouTubeAdapter, "instagram": InstagramAdapter, "tiktok": 
 
 
 class Monitor:
-    def __init__(self, session, logger):
+    def __init__(self, session, logger, settings=None):
         self.session, self.logger = session, logger
+        self.settings = settings or {}
 
-    def check_all(self):
+    def check_all(self, force=False):
         channels = list(
             self.session.scalars(select(Channel).where(Channel.active.is_(True)))
         )
         total = 0
+        now = datetime.now(timezone.utc)
+        min_interval = int(self.settings.get("minimum_channel_check_interval_seconds", 900))
         for channel in channels:
+            last_checked = channel.last_checked_at
+            if not force and last_checked:
+                if last_checked.tzinfo is None:
+                    last_checked = last_checked.replace(tzinfo=timezone.utc)
+                if (now - last_checked).total_seconds() < min_interval:
+                    continue
             try:
                 total += self.check_channel(channel)
             except Exception:

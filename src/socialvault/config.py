@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULTS = {
-    "monitor_interval_seconds": 300, "download_dir": "downloads",
+    "monitor_interval_seconds": 300, "minimum_channel_check_interval_seconds": 900, "download_dir": "downloads",
     "quality": "best", "preferred_format": "mp4",
     "max_concurrent_downloads": 1, "download_pause_seconds": 2, "download_pause_min_seconds": 15, "download_pause_max_seconds": 45,
     "rate_limit_backoff_seconds": [300, 900, 1800, 7200],

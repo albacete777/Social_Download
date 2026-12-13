@@ -81,7 +81,7 @@ def configure_discord(settings):
             console.print("[yellow]Webhook no válido; Discord queda desactivado.[/yellow]")
             settings["discord_enabled"] = False
             return
-        _save_env({"DISCORD_WEBHOOK_URL": hook})
+        _save_env({"DISCORD_WEBHOOK_URL": hook, "DISCORD_DOWNLOADS_WEBHOOK_URL": "", "DISCORD_UPDATES_WEBHOOK_URL": "", "DISCORD_ALERTS_WEBHOOK_URL": ""})
     else:
         values = {}
         for key, label in (("DISCORD_DOWNLOADS_WEBHOOK_URL", "descargas"), ("DISCORD_UPDATES_WEBHOOK_URL", "actualizaciones"), ("DISCORD_ALERTS_WEBHOOK_URL", "errores y advertencias")):
@@ -119,6 +119,7 @@ def configure_advanced_settings(settings):
     settings["ytdlp_auto_update_check"] = bool(settings.get("discord_update_bot_enabled")) and Confirm.ask("¿Comprobar nuevas versiones de yt-dlp automáticamente? (requiere el bot)", default=True)
     settings["download_pause_min_seconds"] = int(Prompt.ask("Pausa mínima entre descargas (segundos)", default=str(settings.get("download_pause_min_seconds", 15))))
     settings["download_pause_max_seconds"] = int(Prompt.ask("Pausa máxima entre descargas (segundos)", default=str(settings.get("download_pause_max_seconds", 45))))
+    settings["minimum_channel_check_interval_seconds"] = int(Prompt.ask("Intervalo mínimo entre consultas a cada canal (segundos)", default=str(settings.get("minimum_channel_check_interval_seconds", 900))))
     
 
 

@@ -66,11 +66,11 @@ def main():
     session = db.Session()
     notifier = DiscordNotifier(settings["discord_enabled"], mode=settings.get("discord_webhook_mode", "single"))
 
-    def run_monitor():
+    def run_monitor(force=False):
         # Cada ejecución del monitor usa su propia sesión: SQLAlchemy Session no
         # debe compartirse entre el hilo del scheduler y el hilo de descargas.
         with db.Session() as scan_session:
-            Monitor(scan_session, logger).check_all()
+            Monitor(scan_session, logger, settings).check_all(force=force)
 
     if args.add_channel:
         name = console.input("Nombre del creador: ").strip()
@@ -91,7 +91,7 @@ def main():
         return
 
     if args.check_now:
-        run_monitor()
+        run_monitor(force=True)
         session.close()
         return
 
