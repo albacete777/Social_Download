@@ -16,3 +16,6 @@ downloads/
 
 # Estado temporal del circuito de rate limits
 config/rate_limit_state.json
+
+# Estado temporal de actualizaciones programadas
+config/ytdlp_update_state.json
