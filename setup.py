@@ -71,6 +71,7 @@ def _save_env(values):
 def configure_discord(settings):
     if not Confirm.ask("¿Configurar notificaciones Discord?", default=bool(settings.get("discord_enabled"))):
         settings["discord_enabled"] = False
+        settings["discord_update_bot_enabled"] = False
         return
     mode = Prompt.ask("¿Un webhook único o tres webhooks separados?", choices=["single", "separate"], default=settings.get("discord_webhook_mode", "single"))
     settings["discord_webhook_mode"] = mode
@@ -105,19 +106,19 @@ def configure_discord(settings):
 
 
 def configure_advanced_settings(settings):
-        if Confirm.ask("¿Usar cookies de tu propia sesión de YouTube? (opcional)", default=False):
-            cookie_path = Path(Prompt.ask("Ruta al archivo cookies.txt de Netscape").strip()).expanduser()
-            if cookie_path.is_file():
-                settings["youtube_cookies_file"] = str(cookie_path.resolve())
-                console.print("[green]Archivo de cookies configurado.[/green]")
-            else:
-                settings["youtube_cookies_file"] = None
-                console.print("[yellow]No se encontró el archivo; las cookies quedan desactivadas.[/yellow]")
+    if Confirm.ask("¿Usar cookies de tu propia sesión de YouTube? (opcional)", default=False):
+        cookie_path = Path(Prompt.ask("Ruta al archivo cookies.txt de Netscape").strip()).expanduser()
+        if cookie_path.is_file():
+            settings["youtube_cookies_file"] = str(cookie_path.resolve())
+            console.print("[green]Archivo de cookies configurado.[/green]")
         else:
             settings["youtube_cookies_file"] = None
-        settings["ytdlp_auto_update_check"] = Confirm.ask("¿Comprobar nuevas versiones de yt-dlp automáticamente?", default=True)
-        settings["download_pause_min_seconds"] = int(Prompt.ask("Pausa mínima entre descargas (segundos)", default=str(settings.get("download_pause_min_seconds", 15))))
-        settings["download_pause_max_seconds"] = int(Prompt.ask("Pausa máxima entre descargas (segundos)", default=str(settings.get("download_pause_max_seconds", 45))))
+            console.print("[yellow]No se encontró el archivo; las cookies quedan desactivadas.[/yellow]")
+    else:
+        settings["youtube_cookies_file"] = None
+    settings["ytdlp_auto_update_check"] = bool(settings.get("discord_update_bot_enabled")) and Confirm.ask("¿Comprobar nuevas versiones de yt-dlp automáticamente? (requiere el bot)", default=True)
+    settings["download_pause_min_seconds"] = int(Prompt.ask("Pausa mínima entre descargas (segundos)", default=str(settings.get("download_pause_min_seconds", 15))))
+    settings["download_pause_max_seconds"] = int(Prompt.ask("Pausa máxima entre descargas (segundos)", default=str(settings.get("download_pause_max_seconds", 45))))
     
 
 

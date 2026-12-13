@@ -23,6 +23,7 @@ class YtDlpUpdateBot:
         self._watch_task = None
         self._last_notified = None
         self._update_lock = threading.Lock()
+        self.view = UpdateNowView(self)
         self.client.event(self.on_ready)
 
     async def latest_version(self):
@@ -33,6 +34,7 @@ class YtDlpUpdateBot:
 
     async def on_ready(self):
         self.logger.info("Bot de actualizaciones Discord conectado.")
+        self.client.add_view(self.view)
         if self._watch_task is None:
             self._watch_task = asyncio.create_task(self._watch())
 
@@ -92,6 +94,12 @@ class YtDlpUpdateBot:
     def close(self):
         if self.client.is_ready():
             asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
+
+
+class UpdateNowView(discord.ui.View):
+    def __init__(self, updater):
+        super().__init__(timeout=None)
+        self.add_item(UpdateNowButton(updater))
 
 
 class UpdateNowButton(discord.ui.Button):
