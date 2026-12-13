@@ -24,7 +24,8 @@ def rename_download(path: str | Path | None, title: str | None, post_id: str) ->
     if not source.is_file() or source.suffix.lower() in {".json", ".part", ".ytdl"}:
         return str(source) if source.exists() else path
 
-    folder = source.parent / publication_folder(title, post_id)
+    folder_name = publication_folder(title, post_id)
+    folder = source.parent if source.parent.name == folder_name else source.parent / folder_name
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / publication_filename(title, post_id, source.suffix)
     old_metadata = source.with_suffix(".json")

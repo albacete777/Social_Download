@@ -27,3 +27,16 @@ def test_rename_download_moves_media_and_sidecar_into_publication_folder(tmp_pat
     metadata = renamed.with_suffix(".json").read_text(encoding="utf-8")
     assert '"filename": "Título de publicación [abc123].mp4"' in metadata
     assert str(renamed) in metadata
+
+
+def test_rename_download_is_idempotent(tmp_path):
+    first = Path(rename_download(tmp_path / "old.mp4", "Post", "id")) if False else None
+    folder = tmp_path / "Post [id]"
+    folder.mkdir()
+    media = folder / "Post [id].mp4"
+    media.write_bytes(b"video")
+
+    renamed = Path(rename_download(media, "Post", "id"))
+
+    assert renamed == media
+    assert list(tmp_path.iterdir()) == [folder]
