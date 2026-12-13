@@ -6,13 +6,25 @@ from ..services.history_logger import HistoryLogger
 from ..services.file_manager import creator_directory, download_directory
 from ..services.metadata import write_metadata
 from ..services.instagram_archive import save_instagram_archive
+from ..services.rate_limit_guard import RateLimitGuard
 
 
 class DownloadManager:
     def __init__(self, session, settings, logger, notifier=None):
         self.session, self.settings, self.logger, self.notifier = session, settings, logger, notifier
+        self.rate_guard = RateLimitGuard(backoff=settings.get("rate_limit_backoff_seconds"))
 
     def process_one(self):
+        if self.rate_guard.remaining():
+            return False
+        # Cuando vence el backoff, reencola automáticamente las tareas pausadas.
+        paused = list(self.session.scalars(select(QueueTask).where(QueueTask.status == "PAUSED")))
+        for item in paused:
+            paused_post = self.session.get(Post, item.post_id)
+            if paused_post and paused_post.status == "PAUSED":
+                item.status, paused_post.status = "QUEUED", "QUEUED"
+        if paused:
+            self.session.commit()
         task = self.session.scalar(
             select(QueueTask)
             .where(QueueTask.status == "QUEUED")
@@ -113,7 +125,7 @@ class DownloadManager:
                     f"Publicación: {post.title or post.original_id}\n"
                     f"Archivo: {result['path']}\n"
                     f"Enlace: {post.url}"
-                )
+                , category="downloads")
                 if not sent:
                     self.logger.warning(
                         "Descarga correcta, pero no se pudo notificar a Discord: %s",
@@ -121,6 +133,7 @@ class DownloadManager:
                     )
         except DownloadRateLimitError as exc:
             self.session.rollback()
+            delay = self.rate_guard.register()
             task = self.session.get(QueueTask, task_id)
             post = self.session.get(Post, post_id)
             task.status = "PAUSED"
@@ -131,13 +144,12 @@ class DownloadManager:
             self.logger.warning("Descarga pausada por rate limit: %s", post.original_id)
             if self.notifier:
                 self.notifier.send(
-                    f"**SocialVault — descargas pausadas por límite**\n"
+                    f"**SocialVault — cola pausada por límite**\n"
                     f"Plataforma: {post.platform}\n"
                     f"Creador: {creator.name}\n"
                     f"Publicación: {post.title or post.original_id}\n"
                     f"Motivo: {str(exc)[:900]}\n"
-                    "No se cambiará la IP ni se intentará eludir el límite. "
-                    "Reanuda cuando la plataforma permita continuar."
+                    f"Espera aplicada: {delay // 60} minutos. La cola se reanudará automáticamente.", category="alerts"
                 )
         except Exception as exc:
             self.session.rollback()
@@ -153,4 +165,6 @@ class DownloadManager:
             self.session.commit()
             history.log("ERROR", f"Error descargando {post.original_id}", str(exc))
             self.logger.exception("Descarga fallida: %s", post.original_id)
+            if self.notifier:
+                self.notifier.send(f"**SocialVault — error de descarga**\\n{post.title or post.original_id}\\n{str(exc)[:1000]}", category="alerts")
         return True

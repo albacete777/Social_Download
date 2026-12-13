@@ -48,20 +48,7 @@ class Monitor:
             if not original_id or not url:
                 continue
 
-            post = self.session.scalar(
-                select(Post).where(
-                    Post.platform == channel.platform,
-                    Post.channel_id == channel.id,
-                    Post.original_id == original_id,
-                )
-            )
-            if post:
-                # Repara URLs guardadas por versiones anteriores que almacenaban
-                # el ID plano de yt-dlp en lugar de una URL reproducible.
-                if url.startswith(("http://", "https://")) and (
-                    not post.url or not post.url.startswith(("http://", "https://"))
-                ):
-                    post.url = url
+            if original_id in existing_ids:
                 continue
 
             post = Post(

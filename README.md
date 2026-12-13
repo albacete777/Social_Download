@@ -104,3 +104,26 @@ macOS/Linux:
 
 ## Limitaciones y uso responsable
 Instagram y TikTok pueden limitar la extracción de perfiles, feeds, metadatos o contenido; YouTube también cambia sus extractores. Utiliza únicamente contenido al que tengas derecho de acceso y descarga, respetando los términos y la legislación aplicables.
+
+
+## Cookies de YouTube (opcional)
+
+Las cookies permiten que yt-dlp utilice una sesión de YouTube a la que ya tienes acceso. No son necesarias para contenido público y **no eliminan los límites de la plataforma**.
+
+1. Inicia sesión en YouTube en tu navegador habitual.
+2. Exporta las cookies de YouTube en formato **Netscape cookies.txt** mediante una herramienta de exportación de cookies fiable. Exporta únicamente tus propias cookies y evita subir el archivo a servicios externos.
+3. Guarda el archivo en una ubicación privada del equipo, fuera del repositorio (por ejemplo `~/.config/socialvault/cookies-youtube.txt`).
+4. Ejecuta `python setup.py` y activa la opción de cookies, o configura `youtube_cookies_file` en `config/settings.json` con la ruta absoluta.
+5. Reinicia SocialVault. yt-dlp leerá el archivo al descargar.
+
+Las cookies equivalen a credenciales de sesión: no las compartas, no las publiques, no las incluyas en capturas y no las añadas a Git. Si sospechas que se han filtrado, cierra las sesiones de Google y genera unas nuevas. Puedes desactivar esta función desde el instalador o poniendo `youtube_cookies_file` a `null`.
+
+## Pausas y protección ante límites
+
+SocialVault espera de forma aleatoria entre 15 y 45 segundos entre descargas (configurable en el instalador). Si yt-dlp detecta HTTP 429/throttling, se detiene toda la cola y aplica un backoff progresivo persistente: 5, 15, 30 y 120 minutos. Después reanuda automáticamente las tareas pendientes. No rota IP, no usa Tor ni fuerza reintentos durante el bloqueo.
+
+## Webhooks y avisos de actualización
+
+En `setup.py` puedes elegir un webhook único o tres separados: descargas, actualizaciones y errores/advertencias. Los webhooks separados se guardan en `.env`; nunca publiques ese archivo.
+
+Para el botón funcional **«Actualizar ahora»** debes crear una aplicación/bot en el [Portal de desarrolladores de Discord](https://discord.com/developers/applications), añadir el bot al servidor con permiso para ver y enviar mensajes en el canal elegido, y facilitar durante el setup el token del bot y el ID del canal. El bot comprueba PyPI cada seis horas, publica un aviso con `@everyone` cuando detecta una versión más reciente y añade el botón. Al pulsarlo ejecuta `python -m pip install --upgrade yt-dlp`, informa del resultado y recomienda reiniciar SocialVault para cargar el paquete actualizado. El token se guarda en `.env`. Si no configuras el bot, no habrá botón interactivo.

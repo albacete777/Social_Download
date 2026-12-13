@@ -74,6 +74,12 @@ class YtDlpDownloader:
             "merge_output_format": self.settings.get("preferred_format", "mp4"),
             "ffmpeg_location": self.settings.get("ffmpeg_location"),
         }
+        cookie_file = self.settings.get("youtube_cookies_file")
+        if cookie_file:
+            cookie_path = Path(cookie_file).expanduser()
+            if not cookie_path.is_file():
+                raise FileNotFoundError(f"No existe el archivo de cookies configurado: {cookie_path}")
+            opts["cookiefile"] = str(cookie_path.resolve())
         opts.update(self.settings.get("ytdlp_options", {}))
         try:
             with YoutubeDL(opts) as ydl:

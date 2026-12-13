@@ -1,5 +1,5 @@
 from pathlib import Path
-import argparse, sys, time, signal
+import argparse, sys, time, signal, random, os
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
@@ -14,6 +14,7 @@ from socialvault.utils.validators import validate_channel_url
 from socialvault.services.file_manager import creator_directory
 from socialvault.services.history_logger import HistoryLogger
 from socialvault.services.discord import DiscordNotifier
+from socialvault.services.discord_update_bot import YtDlpUpdateBot
 from socialvault.core.monitor import Monitor
 from socialvault.core.download_manager import DownloadManager
 from socialvault.core.queue_manager import QueueManager
@@ -63,7 +64,7 @@ def main():
     db = Database()
     db.initialize()
     session = db.Session()
-    notifier = DiscordNotifier(settings["discord_enabled"])
+    notifier = DiscordNotifier(settings["discord_enabled"], mode=settings.get("discord_webhook_mode", "single"))
 
     def run_monitor():
         # Cada ejecución del monitor usa su propia sesión: SQLAlchemy Session no
