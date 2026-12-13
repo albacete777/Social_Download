@@ -70,3 +70,30 @@ def test_rename_download_repairs_legacy_encoded_title_and_moves_old_folder(tmp_p
     assert (repaired.parent / "descripcion.txt").read_text(encoding="utf-8") == "Descripción"
     metadata = json.loads(repaired.with_suffix(".json").read_text(encoding="utf-8"))
     assert metadata["title"] == "*ive me"
+
+def test_rename_download_moves_all_media_from_legacy_publication_folder(tmp_path):
+    old_folder = tmp_path / "Old broken title [post42]"
+    old_folder.mkdir()
+    primary = old_folder / "Old broken title [post42].mp4"
+    secondary = old_folder / "Old broken title [post42].jpg"
+    primary.write_bytes(b"video")
+    secondary.write_bytes(b"thumbnail")
+    (old_folder / primary.with_suffix(".json").name).write_text(
+        '{"title": "Old broken title", "filename": "old.mp4"}', encoding="utf-8"
+    )
+    (old_folder / "descripcion.txt").write_text("Descripción", encoding="utf-8")
+    (old_folder / "pagina.html").write_text("<html></html>", encoding="utf-8")
+
+    renamed = Path(rename_download(primary, "Correct title", "post42"))
+    new_folder = tmp_path / "Correct title [post42]"
+
+    assert renamed == new_folder / "Correct title [post42].mp4"
+    assert renamed.read_bytes() == b"video"
+    assert (new_folder / "Correct title [post42].jpg").read_bytes() == b"thumbnail"
+    assert (new_folder / "descripcion.txt").read_text(encoding="utf-8") == "Descripción"
+    assert (new_folder / "pagina.html").exists()
+    assert not old_folder.exists()
+    metadata = json.loads(renamed.with_suffix(".json").read_text(encoding="utf-8"))
+    assert metadata["filename"] == renamed.name
+    assert metadata["path"] == str(renamed)
+
