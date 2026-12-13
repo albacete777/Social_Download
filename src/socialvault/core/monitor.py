@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from ..database.models import Channel, Post, Event
+from ..database.models import Channel, Post
 from ..platforms.youtube import YouTubeAdapter
 from ..platforms.instagram import InstagramAdapter
 from ..platforms.tiktok import TikTokAdapter
@@ -11,45 +10,90 @@ from .queue_manager import QueueManager
 
 ADAPTERS = {"youtube": YouTubeAdapter, "instagram": InstagramAdapter, "tiktok": TikTokAdapter}
 
+
 class Monitor:
     def __init__(self, session, logger):
         self.session, self.logger = session, logger
 
     def check_all(self):
-        channels = list(self.session.scalars(select(Channel).where(Channel.active.is_(True))))
+        channels = list(
+            self.session.scalars(select(Channel).where(Channel.active.is_(True)))
+        )
+        total = 0
         for channel in channels:
             try:
-                self.check_channel(channel)
+                total += self.check_channel(channel)
             except Exception:
                 self.logger.exception("Fallo monitorizando canal %s", channel.url)
                 self.session.rollback()
+        self.logger.info(
+            "Comprobación terminada: %s canales revisados, %s publicaciones nuevas.",
+            len(channels), total,
+        )
+        return total
 
     def check_channel(self, channel):
-        adapter = ADAPTERS[channel.platform]()
-        posts = adapter.list_posts(channel.url)
+        adapter_class = ADAPTERS.get(channel.platform)
+        if adapter_class is None:
+            raise ValueError(f"Plataforma no admitida: {channel.platform}")
+        posts = adapter_class().list_posts(channel.url)
         creator = channel.creator
         history = HistoryLogger(creator_directory(creator.name))
         queue = QueueManager(self.session)
         added = 0
+
         for item in posts:
             original_id = str(item.get("id") or item.get("url") or "")
-            if not original_id:
+            url = item.get("webpage_url") or item.get("url")
+            if not original_id or not url:
                 continue
-            post = self.session.scalar(select(Post).where(
-                Post.platform == channel.platform, Post.channel_id == channel.id, Post.original_id == original_id))
+
+            post = self.session.scalar(
+                select(Post).where(
+                    Post.platform == channel.platform,
+                    Post.channel_id == channel.id,
+                    Post.original_id == original_id,
+                )
+            )
             if post:
+                # Repara URLs guardadas por versiones anteriores que almacenaban
+                # el ID plano de yt-dlp en lugar de una URL reproducible.
+                if url.startswith(("http://", "https://")) and (
+                    not post.url or not post.url.startswith(("http://", "https://"))
+                ):
+                    post.url = url
                 continue
-            post = Post(platform=channel.platform, channel_id=channel.id, original_id=original_id,
-                        title=item.get("title"), url=item.get("webpage_url") or item.get("url"),
-                        description=item.get("description"), published_at=item.get("upload_date"),
-                        duration=item.get("duration"), status="DISCOVERED")
+
+            post = Post(
+                platform=channel.platform,
+                channel_id=channel.id,
+                original_id=original_id,
+                title=item.get("title"),
+                url=url,
+                description=item.get("description"),
+                published_at=item.get("upload_date"),
+                duration=item.get("duration"),
+                status="DISCOVERED",
+            )
             self.session.add(post)
             self.session.flush()
             queue.enqueue(post)
-            history.log("DETECTION", f"Nueva publicación detectada: {post.title or original_id}",
-                        f"Plataforma: {channel.platform} | ID: {original_id} | URL: {post.url}")
+            history.log(
+                "DETECTION",
+                f"Nueva publicación detectada: {post.title or original_id}",
+                f"Plataforma: {channel.platform} | ID: {original_id} | URL: {post.url}",
+            )
             added += 1
+
         channel.last_checked_at = datetime.now(timezone.utc)
         self.session.commit()
-        history.log("MONITOR", f"Comprobación completada: {channel.url}", f"Nuevas publicaciones: {added}")
+        history.log(
+            "MONITOR",
+            f"Comprobación completada: {channel.url}",
+            f"Publicaciones devueltas por yt-dlp: {len(posts)} | Nuevas en cola: {added}",
+        )
+        self.logger.info(
+            "%s (%s): yt-dlp devolvió %s publicaciones; %s nuevas.",
+            creator.name, channel.platform, len(posts), added,
+        )
         return added

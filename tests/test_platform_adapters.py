@@ -1,4 +1,8 @@
+import sys
+from pathlib import Path
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from socialvault.platforms.youtube import YouTubeAdapter
 from socialvault.platforms.instagram import InstagramAdapter

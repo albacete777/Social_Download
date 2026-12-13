@@ -16,11 +16,13 @@ from socialvault.services.history_logger import HistoryLogger
 from socialvault.services.discord import DiscordNotifier
 from socialvault.core.monitor import Monitor
 from socialvault.core.download_manager import DownloadManager
+from socialvault.core.queue_manager import QueueManager
 from socialvault.core.scheduler import Scheduler
 from socialvault.services.statistics import collect_stats
 from socialvault.services.backup import create_backup
 
 console = Console()
+
 
 def add_channel(session, creator_name, url):
     platform, url = validate_channel_url(url)
@@ -30,13 +32,18 @@ def add_channel(session, creator_name, url):
         session.add(creator)
         session.flush()
         creator_directory(creator_name)
-        HistoryLogger(creator_directory(creator_name)).log("INFO", f"Creador registrado: {creator_name}")
+        HistoryLogger(creator_directory(creator_name)).log(
+            "INFO", f"Creador registrado: {creator_name}"
+        )
     if session.scalar(select(Channel).where(Channel.platform == platform, Channel.url == url)):
         raise ValueError("Ese canal ya está registrado.")
     channel = Channel(creator_id=creator.id, platform=platform, url=url)
     session.add(channel)
     session.commit()
-    HistoryLogger(creator_directory(creator_name)).log("INFO", f"Canal añadido: {url}", f"Plataforma: {platform}")
+    HistoryLogger(creator_directory(creator_name)).log(
+        "INFO", f"Canal añadido: {url}", f"Plataforma: {platform}"
+    )
+
 
 def main():
     load_dotenv()
@@ -56,7 +63,13 @@ def main():
     db.initialize()
     session = db.Session()
     notifier = DiscordNotifier(settings["discord_enabled"])
-    monitor = Monitor(session, logger)
+
+    def run_monitor():
+        # Cada ejecución del monitor usa su propia sesión: SQLAlchemy Session no
+        # debe compartirse entre el hilo del scheduler y el hilo de descargas.
+        with db.Session() as scan_session:
+            Monitor(scan_session, logger).check_all()
+
     if args.add_channel:
         name = console.input("Nombre del creador: ").strip()
         url = console.input("URL del canal: ").strip()
@@ -65,47 +78,75 @@ def main():
             console.print("[green]Canal añadido.[/green]")
         except Exception as exc:
             console.print(f"[red]{exc}[/red]")
+        finally:
+            session.close()
         return
+
     if args.list_creators:
         for creator in session.scalars(select(Creator)):
             console.print(f"[bold]{creator.name}[/bold] — {len(creator.channels)} canales")
+        session.close()
         return
+
     if args.check_now:
-        monitor.check_all()
+        run_monitor()
+        session.close()
         return
+
     if args.backup:
         console.print(f"Backup creado: {create_backup(db)}")
+        session.close()
         return
+
     if args.statistics or args.status:
         stats = collect_stats(session)
         table = Table(title="SocialVault — estadísticas")
-        table.add_column("Métrica"); table.add_column("Valor", justify="right")
-        for key, value in stats.items(): table.add_row(key, str(value))
+        table.add_column("Métrica")
+        table.add_column("Valor", justify="right")
+        for key, value in stats.items():
+            table.add_row(key, str(value))
         console.print(table)
+        session.close()
         return
+
     if args.maintenance:
         console.print("Mantenimiento básico: no se realizan acciones destructivas automáticamente.")
+        session.close()
         return
+
+    # Recupera tareas interrumpidas por un apagado o reinicio inesperado.
+    QueueManager(session).recover()
+
     if args.download_history:
-        console.print("El descubrimiento histórico disponible se procesa mediante la cola. Ejecuta el monitor para encolarlo.")
-        monitor.check_all()
+        console.print("Buscando publicaciones disponibles en los perfiles registrados...")
+        run_monitor()
+
+    # Primera exploración inmediata: no espera al primer intervalo de 5 minutos.
+    run_monitor()
     console.print(Panel("SocialVault iniciado. Ctrl+C para detener.", title="SocialVault"))
-    scheduler = Scheduler(monitor, settings["monitor_interval_seconds"])
+    scheduler = Scheduler(run_monitor, settings["monitor_interval_seconds"])
     downloader = DownloadManager(session, settings, logger, notifier)
     scheduler.start()
     stopping = False
+
     def stop(*_):
         nonlocal stopping
         stopping = True
+
     signal.signal(signal.SIGINT, stop)
-    if hasattr(signal, "SIGTERM"): signal.signal(signal.SIGTERM, stop)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, stop)
     try:
         while not stopping:
-            downloader.process_one()
-            time.sleep(max(1, settings["download_pause_seconds"]))
+            processed = downloader.process_one()
+            if not processed:
+                time.sleep(max(1, settings["download_pause_seconds"]))
+            else:
+                time.sleep(max(0, settings["download_pause_seconds"]))
     finally:
         scheduler.shutdown()
         session.close()
+
 
 if __name__ == "__main__":
     main()
