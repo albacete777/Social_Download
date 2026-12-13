@@ -12,7 +12,7 @@ DEFAULTS = {
     "download_retry_max_attempts": 0,
     "max_retries": 0, "download_profile_pictures": False,
     "discord_enabled": False, "discord_webhook_mode": "single", "log_level": "INFO",
-    "youtube_cookies_file": None, "ytdlp_auto_update_check": True,
+    "youtube_cookies_file": None, "instagram_cookies_file": None, "ytdlp_auto_update_check": True,
     "ytdlp_update_check_interval_seconds": 21600, "discord_update_bot_enabled": False,
     "discord_update_channel_id": None, "ytdlp_update_hour": 3,
     "storage_limit_gb": None, "storage_warning_percent": 85,
