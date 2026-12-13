@@ -13,3 +13,6 @@ creators/*
 downloads/
 *.part
 *.ytdl
+
+# Estado temporal del circuito de rate limits
+config/rate_limit_state.json
