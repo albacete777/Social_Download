@@ -1,11 +1,11 @@
 from pathlib import Path
 from sqlalchemy import select
 from ..database.models import QueueTask, Post, Download
-from ..services.ytdlp_downloader import YtDlpDownloader
+from ..services.ytdlp_downloader import YtDlpDownloader, DownloadRateLimitError
 from ..services.history_logger import HistoryLogger
 from ..services.file_manager import creator_directory, download_directory
 from ..services.metadata import write_metadata
-from ..utils.validators import safe_filename
+from ..services.instagram_archive import save_instagram_archive
 
 
 class DownloadManager:
@@ -57,6 +57,9 @@ class DownloadManager:
             result = YtDlpDownloader(self.settings).download(
                 post.url, destination, post.original_id, title=post.title
             )
+            info = result.get("info") or {}
+            post.title = post.title or info.get("title")
+            post.description = post.description or info.get("description")
             metadata_path = Path(result["path"]).with_suffix(".json")
             write_metadata(
                 metadata_path,
@@ -73,6 +76,18 @@ class DownloadManager:
                 post.platform,
                 result,
             )
+            if post.platform == "instagram":
+                save_instagram_archive(
+                    Path(result["path"]).parent,
+                    {
+                        "id": post.original_id,
+                        "title": post.title,
+                        "description": post.description,
+                        "webpage_url": post.url,
+                    },
+                    result,
+                )
+
             post.status, task.status = "DOWNLOADED", "DONE"
             self.session.add(
                 Download(
@@ -95,7 +110,7 @@ class DownloadManager:
                     f"**SocialVault — descarga completada**\n"
                     f"Creador: {creator.name}\n"
                     f"Plataforma: {post.platform}\n"
-                    f"Vídeo: {post.title or post.original_id}\n"
+                    f"Publicación: {post.title or post.original_id}\n"
                     f"Archivo: {result['path']}\n"
                     f"Enlace: {post.url}"
                 )
@@ -104,6 +119,26 @@ class DownloadManager:
                         "Descarga correcta, pero no se pudo notificar a Discord: %s",
                         post.original_id,
                     )
+        except DownloadRateLimitError as exc:
+            self.session.rollback()
+            task = self.session.get(QueueTask, task_id)
+            post = self.session.get(Post, post_id)
+            task.status = "PAUSED"
+            task.error = str(exc)
+            post.status = "PAUSED"
+            self.session.commit()
+            history.log("ERROR", f"Descarga pausada por límite de la plataforma: {post.original_id}", str(exc))
+            self.logger.warning("Descarga pausada por rate limit: %s", post.original_id)
+            if self.notifier:
+                self.notifier.send(
+                    f"**SocialVault — descargas pausadas por límite**\n"
+                    f"Plataforma: {post.platform}\n"
+                    f"Creador: {creator.name}\n"
+                    f"Publicación: {post.title or post.original_id}\n"
+                    f"Motivo: {str(exc)[:900]}\n"
+                    "No se cambiará la IP ni se intentará eludir el límite. "
+                    "Reanuda cuando la plataforma permita continuar."
+                )
         except Exception as exc:
             self.session.rollback()
             task = self.session.get(QueueTask, task_id)

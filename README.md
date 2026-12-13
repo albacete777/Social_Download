@@ -9,13 +9,21 @@ Herramienta Python para descubrir publicaciones y organizar descargas de creador
 - El descubrimiento recorre todas las entradas y playlists anidadas que devuelva yt-dlp, no solo el primer elemento.
 - Las publicaciones se deduplican por plataforma, canal e identificador y se añaden a una cola persistente.
 - La cola procesa las descargas pendientes una a una y conserva los errores/reintentos.
-- Instagram y TikTok dependen de la compatibilidad vigente de yt-dlp y pueden requerir autenticación legítima para determinados perfiles o publicaciones. No se eluden controles de acceso.
+- Instagram usa el extractor de yt-dlp para publicaciones de vídeo e imagen cuando están disponibles en el perfil y son compatibles con la versión instalada. El soporte para carruseles depende de lo que exponga el extractor.
+- Para cada publicación de Instagram descargada se guardan `descripcion.txt` y `pagina.html` junto al archivo multimedia. El HTML es una ficha local generada con los metadatos disponibles y un enlace a la publicación original; no es una copia literal del HTML privado servido por Instagram.
+- Instagram y TikTok pueden requerir autenticación legítima para determinados perfiles o publicaciones. No se eluden controles de acceso.
 - Si un extractor solo devuelve una publicación, revisa el log de SocialVault y la compatibilidad del extractor; el programa no puede descargar elementos que la plataforma no expone.
+
+## Límites de la plataforma
+Si yt-dlp recibe una respuesta explícita de límite (por ejemplo HTTP 429 o throttling), SocialVault pausa la tarea afectada y envía un aviso por Discord si está configurado. No rota IP, no usa Tor para evitar bloqueos ni reintenta repetidamente contra el límite. Los HTTP 403 genéricos no se clasifican automáticamente como rate limit porque también pueden indicar otros problemas de acceso.
 
 ## Características
 - SQLite + SQLAlchemy, cola persistente y deduplicación.
 - Adaptadores por plataforma basados en yt-dlp.
-- Cada publicación se guarda en una carpeta propia con el título y el ID; dentro quedan sus archivos multimedia y metadatos.\n- Descargas con el título real de cada publicación en el nombre del archivo (y su ID para evitar duplicados), manteniendo la extensión original.\n- Al iniciar, renombra automáticamente los archivos descargados anteriormente que aún tengan nombres basados solo en IDs, actualizando también la ruta SQLite y los metadatos JSON.\n- Descargas con hash SHA-256, metadatos JSON e historial TXT por creador.
+- Cada publicación se guarda en una carpeta propia con el título y el ID; dentro quedan sus archivos multimedia y metadatos.
+- Descargas con el título real de cada publicación en el nombre del archivo (y su ID para evitar duplicados), manteniendo la extensión original.
+- Al iniciar, renombra automáticamente los archivos descargados anteriormente que aún tengan nombres basados solo en IDs, actualizando también la ruta SQLite y los metadatos JSON.
+- Descargas con hash SHA-256, metadatos JSON e historial TXT por creador.
 - Logs rotativos, backups SQLite, CLI Rich y configuración JSON.
 - El instalador solicita la carpeta de vídeos y puede configurar Discord.
 - Inicio automático opcional en Windows, macOS y Linux.
@@ -69,7 +77,7 @@ python3 setup.py
 Ejecuta `.venv/bin/python main.py --add-channel` (Windows: `.venv\Scripts\python.exe main.py --add-channel`). Introduce el nombre del creador y la URL del perfil/canal. Repite el proceso para vincular sus perfiles en otras plataformas.
 
 ## Configuración de Discord
-Durante `setup.py`, responde que sí a la configuración de Discord e introduce el webhook. El instalador lo guarda en `.env` y activa `discord_enabled=true` en `config/settings.json`. Si ya está instalado, comprueba ambos valores y reinicia SocialVault. Cada descarga completada genera una notificación; los fallos de envío quedan registrados en el log.
+Durante `setup.py`, responde que sí a la configuración de Discord e introduce el webhook. El instalador lo guarda en `.env` y activa `discord_enabled=true` en `config/settings.json`. Si ya está instalado, comprueba ambos valores y reinicia SocialVault. Cada descarga completada genera una notificación; los límites explícitos también generan un aviso y dejan la tarea pausada.
 
 No publiques el webhook ni el archivo `.env`.
 

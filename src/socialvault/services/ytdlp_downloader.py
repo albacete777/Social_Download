@@ -7,6 +7,20 @@ from ..utils.validators import safe_filename
 from ..utils.helpers import sha256_file
 
 
+class DownloadRateLimitError(RuntimeError):
+    """La plataforma ha indicado que se deben detener temporalmente las peticiones."""
+
+
+def _is_rate_limit_error(error: Exception) -> bool:
+    message = str(error).lower()
+    markers = (
+        "http error 429", "too many requests", "rate limit", "rate-limit",
+        "rate limited", "temporarily blocked", "please try again later",
+        "request was throttled",
+    )
+    return any(marker in message for marker in markers)
+
+
 class YtDlpDownloader:
     def __init__(self, settings: dict, progress_callback=None):
         self.settings = settings
@@ -19,6 +33,8 @@ class YtDlpDownloader:
             return "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
         if quality == "720p":
             return "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
+        # El fallback best también permite formatos de imagen (jpg/webp) que
+        # ofrecen extractores como Instagram para publicaciones fotográficas.
         return "bestvideo*+bestaudio/best"
 
     @staticmethod
@@ -46,7 +62,6 @@ class YtDlpDownloader:
 
         opts = {
             "format": self._format(),
-            # Cada publicación queda aislada en su propia carpeta.
             "outtmpl": str(destination / "%(title).150B [%(id)s].%(ext)s"),
             "noplaylist": True,
             "continuedl": True,
@@ -60,36 +75,46 @@ class YtDlpDownloader:
             "ffmpeg_location": self.settings.get("ffmpeg_location"),
         }
         opts.update(self.settings.get("ytdlp_options", {}))
-        with YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            prepared = Path(ydl.prepare_filename(info))
-            candidates = [
-                p for p in destination.iterdir()
-                if p.is_file() and p.suffix.lower() not in {".part", ".ytdl", ".json"}
-                and safe_filename(post_id) in p.name
-            ]
-            if prepared.exists() and prepared not in candidates:
-                candidates.insert(0, prepared)
-            if not candidates:
-                raise RuntimeError("yt-dlp terminó sin producir un archivo verificable.")
-            filename = candidates[0]
-            if filename.stat().st_size <= 0:
-                raise RuntimeError("El archivo descargado está vacío.")
+        try:
+            with YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                prepared = Path(ydl.prepare_filename(info))
+        except Exception as exc:
+            if _is_rate_limit_error(exc):
+                raise DownloadRateLimitError(
+                    "La plataforma ha aplicado un límite temporal (HTTP 429/throttling). "
+                    "SocialVault ha pausado esta tarea; no cambiará la IP ni intentará "
+                    "eludir el límite. Espera antes de reanudar las descargas."
+                ) from exc
+            raise
 
-            target = self._named_path(destination, title or info.get("title"), post_id, filename.suffix)
-            if filename != target:
-                if target.exists() and target.stat().st_size > 0:
-                    filename.unlink()
-                    filename = target
-                else:
-                    if target.exists():
-                        target.unlink()
-                    filename.rename(target)
-                    filename = target
+        candidates = [
+            p for p in destination.iterdir()
+            if p.is_file() and p.suffix.lower() not in {".part", ".ytdl", ".json", ".txt", ".html"}
+            and safe_filename(post_id) in p.name
+        ]
+        if prepared.exists() and prepared not in candidates:
+            candidates.insert(0, prepared)
+        if not candidates:
+            raise RuntimeError("yt-dlp terminó sin producir un archivo multimedia verificable.")
+        filename = candidates[0]
+        if filename.stat().st_size <= 0:
+            raise RuntimeError("El archivo descargado está vacío.")
 
-            return {
-                "path": str(filename),
-                "size_bytes": filename.stat().st_size,
-                "sha256": sha256_file(filename),
-                "info": info,
-            }
+        target = self._named_path(destination, title or info.get("title"), post_id, filename.suffix)
+        if filename != target:
+            if target.exists() and target.stat().st_size > 0:
+                filename.unlink()
+                filename = target
+            else:
+                if target.exists():
+                    target.unlink()
+                filename.rename(target)
+                filename = target
+
+        return {
+            "path": str(filename),
+            "size_bytes": filename.stat().st_size,
+            "sha256": sha256_file(filename),
+            "info": info,
+        }
