@@ -31,7 +31,8 @@ class FakeYoutubeDL:
                 {"id": "one", "url": "one", "ie_key": "Youtube", "title": "Uno"},
                 {"id": "two", "url": "two", "ie_key": "Youtube", "title": "Dos"},
                 {"entries": [
-                    {"id": "three", "url": "three", "ie_key": "Youtube", "title": "Tres"}
+                    {"id": "three", "url": "three", "ie_key": "Youtube", "title": "Tres"},
+                    {"id": "one", "url": "https://www.youtube.com/shorts/one", "ie_key": "Youtube", "title": "Duplicado"},
                 ]},
             ],
         }
@@ -90,3 +91,13 @@ def test_instagram_adapter_accepts_optional_cookies_file(tmp_path):
             "https://www.instagram.com/creator/"
         )
     assert ydl.call_args.args[0]["cookiefile"] == str(cookies.resolve())
+
+
+
+def test_youtube_adapter_warns_when_playlist_count_is_truncated(caplog):
+    FakeYoutubeDL.calls = []
+    with patch("socialvault.platforms.ytdlp_adapter.YoutubeDL", FakeYoutubeDL):
+        posts = YouTubeAdapter().list_posts("https://www.youtube.com/@creator")
+
+    assert len(posts) == 3
+    assert "YouTube anuncia 1001 elementos" in caplog.text
