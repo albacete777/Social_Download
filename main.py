@@ -10,7 +10,7 @@ from socialvault.config import load_settings
 from socialvault.database.database import Database
 from socialvault.database.models import Creator, Channel, Download, Post
 from socialvault.utils.logger import configure_logging
-from socialvault.utils.validators import validate_channel_url
+from socialvault.utils.validators import validate_channel_url, normalize_title
 from socialvault.services.file_manager import creator_directory
 from socialvault.services.history_logger import HistoryLogger
 from socialvault.services.discord import DiscordNotifier
@@ -123,11 +123,12 @@ def main():
     for record in session.scalars(select(Download).where(Download.path.is_not(None))):
         post = session.get(Post, record.post_id)
         if post and record.path:
+            post.title = normalize_title(post.title)
             new_path = rename_download(record.path, post.title, post.original_id)
             if new_path and new_path != record.path:
                 record.path = new_path
                 migrated += 1
-    if migrated:
+    if migrated or session.dirty:
         session.commit()
         logger.info("Se actualizaron %s nombres de archivos antiguos.", migrated)
 

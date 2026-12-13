@@ -39,12 +39,12 @@ def normalize_title(value: str | None) -> str | None:
         return None
     text = html.unescape(str(value))
     text = unicodedata.normalize("NFC", text)
-    text = re.sub(r"[\\u200b-\\u200f\\u202a-\\u202e\\ufeff]", "", text)
+    text = re.sub(r"[\u200b-\u200f\u202a-\u202e\ufeff]", "", text)
     return text.strip()
 
 
 def safe_filename(value: str, max_length: int = 120) -> str:
     value = normalize_title(value) or ""
-    # Solo se sustituyen caracteres realmente prohibidos y controles ASCII.
-    value = re.sub(r'[<>:"/\\\\|?*\\x00-\\x1f]', "_", value).strip(" .")
+    # La expresión solo elimina controles ASCII reales, no texto literal como x69.
+    value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value).strip(" .")
     return (value or "sin_titulo")[:max_length]

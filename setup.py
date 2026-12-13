@@ -104,7 +104,7 @@ def configure_discord(settings):
             settings["ytdlp_update_hour"] = int(hour.split(":")[0])
         else:
             settings["discord_update_bot_enabled"] = False
-            console.print("[yellow]Token o ID inválido; el botón interactivo queda desactivado.[/yellow]")
+            console.print("[yellow]Token o ID inválido; los avisos automáticos quedan desactivados.[/yellow]")
 
 
 def configure_advanced_settings(settings):

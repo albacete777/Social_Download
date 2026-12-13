@@ -2,7 +2,6 @@ import asyncio
 import json
 import logging
 import os
-import subprocess
 import sys
 import threading
 from datetime import datetime, timedelta
@@ -133,6 +132,8 @@ class YtDlpUpdateBot:
                     message += "\nLa versión instalada todavía no coincide con la última detectada."
                 await self._notify(message)
                 self.logger.info("yt-dlp actualizado de %s a %s.", old_version, installed_version)
+                self.pending = None
+                self._save_state()
             else:
                 tail = output.decode("utf-8", errors="replace")[-900:]
                 await self._notify(
@@ -141,16 +142,20 @@ class YtDlpUpdateBot:
                     f"```\n{tail}\n```"
                 )
                 self.logger.error("Falló la actualización programada de yt-dlp (código %s).", process.returncode)
+                retry_at = self._schedule_datetime(datetime.now().astimezone())
+                self.pending["scheduled_at"] = retry_at.isoformat()
+                self._save_state()
         except Exception:
             self.logger.exception("Error durante la actualización programada de yt-dlp.")
+            retry_at = self._schedule_datetime(datetime.now().astimezone())
+            self.pending["scheduled_at"] = retry_at.isoformat()
+            self._save_state()
             await self._notify(
                 f"**SocialVault — error actualizando yt-dlp**\n"
                 f"Versión anterior: `{old_version}` · Objetivo: `{new_version}`"
             )
         finally:
             self.operation_lock.release()
-            self.pending = None
-            self._save_state()
 
     async def _watch(self):
         loop = asyncio.get_running_loop()

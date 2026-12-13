@@ -44,7 +44,6 @@ def rename_download(path: str | Path | None, title: str | None, post_id: str) ->
 
     normalized_title = normalize_title(title)
     folder_name = publication_folder(normalized_title, post_id)
-    expected_folder = source.parent
     clean_id = safe_filename(post_id, max_length=50)
 
     # Las versiones anteriores ya guardaban el ID al final de la carpeta.
