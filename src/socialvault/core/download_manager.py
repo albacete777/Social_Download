@@ -11,6 +11,16 @@ from ..services.rate_limit_guard import RateLimitGuard
 from ..utils.validators import normalize_title
 
 
+def _retry_delay_seconds(attempt: int) -> int:
+    """Backoff: 5 min, 15 min, then +15 min per failure up to 2 hours."""
+    attempt = max(1, int(attempt))
+    if attempt == 1:
+        return 300
+    if attempt == 2:
+        return 900
+    return min(1800 + (attempt - 3) * 900, 7200)
+
+
 def _format_wait(seconds):
     seconds = max(0, int(seconds))
     hours, remainder = divmod(seconds, 3600)
@@ -193,10 +203,9 @@ class DownloadManager:
             self.session.rollback()
             task = self.session.get(QueueTask, task_id)
             post = self.session.get(Post, post_id)
-            max_retries = int(self.settings.get("max_retries", 3))
-            retry_delays = self.settings.get("download_retry_backoff_seconds", [300, 900])
-            will_retry = task.attempts < max_retries
-            delay = int(retry_delays[min(task.attempts - 1, len(retry_delays) - 1)]) if will_retry else 0
+            max_attempts = int(self.settings.get("download_retry_max_attempts", 0))
+            will_retry = max_attempts == 0 or task.attempts < max_attempts
+            delay = _retry_delay_seconds(task.attempts) if will_retry else 0
             retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay) if will_retry else None
             task.status = "RETRY_WAIT" if will_retry else "FAILED"
             task.next_retry_at = retry_at
@@ -208,7 +217,7 @@ class DownloadManager:
                 retry_clock = retry_at.astimezone().strftime("%H:%M:%S")
                 warning = (
                     f"No se ha podido descargar la publicación «{post.title or post.original_id}» "
-                    f"de {creator.name}. Intento {task.attempts}/{max_retries}. "
+                    f"de {creator.name}. Intento {task.attempts}" + (f"/{max_attempts}" if max_attempts else "") + ". "
                     f"Próximo reintento en {wait_text} (aprox. a las {retry_clock})."
                 )
                 history.log("ERROR", warning, str(exc))
@@ -216,7 +225,7 @@ class DownloadManager:
             else:
                 warning = (
                     f"No se ha podido descargar la publicación «{post.title or post.original_id}» "
-                    f"de {creator.name}. Se han agotado los {max_retries} intentos; "
+                    f"de {creator.name}. Se han agotado los {max_attempts} intentos; "
                     "no quedan reintentos automáticos."
                 )
                 history.log("ERROR", warning, str(exc))
@@ -233,9 +242,9 @@ class DownloadManager:
                 if will_retry:
                     notice += (
                         f"**No se ha podido descargar.** Próximo reintento en {wait_text} "
-                        f"(aprox. a las {retry_clock}). Intento {task.attempts}/{max_retries}."
+                        f"(aprox. a las {retry_clock}). Intento {task.attempts}" + (f"/{max_attempts}" if max_attempts else "") + "."
                     )
                 else:
-                    notice += f"**No se ha podido descargar.** Se agotaron los {max_retries} intentos; no habrá más reintentos automáticos."
+                    notice += f"**No se ha podido descargar.** Se alcanzó el límite de {max_attempts} intentos; no habrá más reintentos automáticos."
                 self.notifier.send(notice, category="alerts")
         return True
