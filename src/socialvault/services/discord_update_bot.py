@@ -14,7 +14,7 @@ from packaging.version import Version
 class YtDlpUpdateBot:
     """Bot opcional que anuncia releases y permite actualizar yt-dlp desde Discord."""
 
-    def __init__(self, token, channel_id, interval=21600):
+    def __init__(self, token, channel_id, interval=21600, operation_lock=None):
         self.token, self.channel_id = token, int(channel_id)
         self.interval = max(3600, int(interval))
         self.logger = logging.getLogger("socialvault.discord_updates")
@@ -23,6 +23,8 @@ class YtDlpUpdateBot:
         self._watch_task = None
         self._last_notified = None
         self._update_lock = threading.Lock()
+        self.operation_lock = operation_lock or threading.Lock()
+        self._view_registered = False
         self.view = UpdateNowView(self)
         self.client.event(self.on_ready)
 
@@ -47,7 +49,9 @@ class YtDlpUpdateBot:
 
     async def on_ready(self):
         self.logger.info("Bot de actualizaciones Discord conectado.")
-        self.client.add_view(self.view)
+        if not self._view_registered:
+            self.client.add_view(self.view)
+            self._view_registered = True
         if self._watch_task is None:
             self._watch_task = asyncio.create_task(self._watch())
 
@@ -68,11 +72,11 @@ class YtDlpUpdateBot:
             await asyncio.sleep(self.interval)
 
     async def update_now(self, interaction):
-        if self._update_lock.locked():
+        if not self._update_lock.acquire(blocking=False):
             await interaction.response.send_message("Ya hay una actualización en curso.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await asyncio.to_thread(self._update_lock.acquire)
+        await asyncio.to_thread(self.operation_lock.acquire)
         try:
             process = await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp",
@@ -94,6 +98,7 @@ class YtDlpUpdateBot:
             self.logger.exception("No se pudo actualizar yt-dlp.")
             await interaction.followup.send(f"Error actualizando yt-dlp: {exc}", ephemeral=True)
         finally:
+            self.operation_lock.release()
             self._update_lock.release()
 
     def start(self):

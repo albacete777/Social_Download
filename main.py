@@ -1,5 +1,5 @@
 from pathlib import Path
-import argparse, sys, time, signal, random, os
+import argparse, sys, time, signal, random, os, threading
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
@@ -142,9 +142,10 @@ def main():
     scheduler = Scheduler(run_monitor, settings["monitor_interval_seconds"])
     downloader = DownloadManager(session, settings, logger, notifier)
     scheduler.start()
+    operation_lock = threading.Lock()
     update_bot = None
     if settings.get("ytdlp_auto_update_check", True) and settings.get("discord_update_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN") and settings.get("discord_update_channel_id"):
-        update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"], settings.get("ytdlp_update_check_interval_seconds", 21600))
+        update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"], settings.get("ytdlp_update_check_interval_seconds", 21600), operation_lock=operation_lock)
         update_bot.start()
     stopping = False
 
@@ -157,7 +158,8 @@ def main():
         signal.signal(signal.SIGTERM, stop)
     try:
         while not stopping:
-            processed = downloader.process_one()
+            with operation_lock:
+                processed = downloader.process_one()
             low = int(settings.get("download_pause_min_seconds", settings["download_pause_seconds"]))
             high = int(settings.get("download_pause_max_seconds", settings["download_pause_seconds"]))
             time.sleep(random.uniform(low, high) if processed else 2)
