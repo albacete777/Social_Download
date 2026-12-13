@@ -115,7 +115,7 @@ def test_rename_download_collects_leftovers_from_sibling_legacy_folder(tmp_path)
     result = Path(rename_download(already_migrated, "Correct title", "post77"))
 
     assert result == already_migrated
-    assert (new_folder / "Correct title [post77] (2).webm").read_bytes() == b"second video"
+    assert (new_folder / "Correct title [post77].webm").read_bytes() == b"second video"
     assert (new_folder / "descripcion.txt").read_text(encoding="utf-8") == "Descripción antigua"
     assert not old_folder.exists()
 
