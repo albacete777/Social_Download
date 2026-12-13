@@ -1,5 +1,6 @@
 from pathlib import Path
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
+from .models import QueueTask
 from sqlalchemy.orm import sessionmaker
 from .models import Base
 
@@ -17,6 +18,16 @@ class Database:
 
     def initialize(self):
         Base.metadata.create_all(self.engine)
+        # Añade la fecha de reintento a bases existentes sin borrar datos.
+        columns = {column["name"] for column in inspect(self.engine).get_columns("queue_tasks")}
+        if "next_retry_at" not in columns:
+            column_type = self.engine.dialect.type_compiler.process(
+                QueueTask.__table__.c.next_retry_at.type
+            )
+            with self.engine.begin() as connection:
+                connection.execute(text(
+                    f"ALTER TABLE queue_tasks ADD COLUMN next_retry_at {column_type}"
+                ))
 
     def backup(self, destination: str | Path):
         destination = Path(destination)

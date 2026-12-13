@@ -8,7 +8,7 @@ Herramienta Python para descubrir publicaciones y organizar descargas de creador
 - Los canales de YouTube se consultan desde su pestaña de vídeos.
 - El descubrimiento recorre todas las entradas y playlists anidadas que devuelva yt-dlp, no solo el primer elemento.
 - Las publicaciones se deduplican por plataforma, canal e identificador y se añaden a una cola persistente.
-- La cola procesa las descargas pendientes una a una y conserva los errores/reintentos.
+- La cola procesa las descargas pendientes una a una y conserva los errores/reintentos. Si una descarga falla por un error normal, envía una advertencia a Discord indicando el motivo y el tiempo hasta el siguiente intento. Por defecto reintenta a los 5, 15 y 30 minutos; al agotar max_retries, avisa de que no quedan reintentos automáticos.
 - Instagram usa el extractor de yt-dlp para publicaciones de vídeo e imagen cuando están disponibles en el perfil y son compatibles con la versión instalada. El soporte para carruseles depende de lo que exponga el extractor.
 - Para cada publicación de Instagram descargada se guardan `descripcion.txt` y `pagina.html` junto al archivo multimedia. El HTML es una ficha local generada con los metadatos disponibles y un enlace a la publicación original; no es una copia literal del HTML privado servido por Instagram.
 - Instagram y TikTok pueden requerir autenticación legítima para determinados perfiles o publicaciones. No se eluden controles de acceso.
@@ -134,3 +134,8 @@ La actualización espera a que termine cualquier descarga o consulta en curso. E
 ## Frecuencia de comprobación
 
 El intervalo del programador y el intervalo mínimo por canal son independientes. Por defecto, aunque el programador despierte cada cinco minutos, cada perfil se consulta como máximo una vez cada quince minutos. Puedes cambiarlo en el instalador mediante «Intervalo mínimo entre consultas a cada canal». `--check-now` fuerza una comprobación inmediata.
+
+
+## Reintentos de descargas fallidas
+
+Cuando no se puede descargar una publicación por un error que no sea un límite explícito de la plataforma, SocialVault deja una advertencia en el log y en el webhook de errores/advertencias. El aviso incluye creador, publicación, motivo, número de intento y cuánto falta para el siguiente reintento (también muestra la hora aproximada). Los intervalos predeterminados son 5, 15 y 30 minutos; se pueden modificar con download_retry_backoff_seconds en config/settings.json. Al alcanzar max_retries, se marca como fallida y se notifica que no habrá más reintentos automáticos. Los reintentos pendientes sobreviven a los reinicios.

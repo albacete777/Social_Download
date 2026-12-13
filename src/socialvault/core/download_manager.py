@@ -1,4 +1,5 @@
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from ..database.models import QueueTask, Post, Download
 from ..services.ytdlp_downloader import YtDlpDownloader, DownloadRateLimitError
@@ -10,6 +11,20 @@ from ..services.rate_limit_guard import RateLimitGuard
 from ..utils.validators import normalize_title
 
 
+def _format_wait(seconds):
+    seconds = max(0, int(seconds))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    parts = []
+    if hours:
+        parts.append(f"{hours} h")
+    if minutes:
+        parts.append(f"{minutes} min")
+    if secs and not hours:
+        parts.append(f"{secs} s")
+    return " ".join(parts) or "menos de 1 s"
+
+
 class DownloadManager:
     def __init__(self, session, settings, logger, notifier=None):
         self.session, self.settings, self.logger, self.notifier = session, settings, logger, notifier
@@ -18,7 +33,27 @@ class DownloadManager:
     def process_one(self):
         if self.rate_guard.remaining():
             return False
-        # Cuando vence el backoff, reencola automáticamente las tareas pausadas.
+        # Reactiva únicamente los reintentos cuyo tiempo de espera ya ha vencido.
+        now = datetime.now(timezone.utc)
+        retry_tasks = list(self.session.scalars(
+            select(QueueTask).where(QueueTask.status == "RETRY_WAIT")
+        ))
+        reactivated = False
+        for item in retry_tasks:
+            retry_at = item.next_retry_at
+            if retry_at is None:
+                item.status = "QUEUED"
+                reactivated = True
+            else:
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                if retry_at <= now:
+                    item.status = "QUEUED"
+                    item.next_retry_at = None
+                    reactivated = True
+        if reactivated:
+            self.session.commit()
+        # Cuando vence el backoff por rate limit, reencola automáticamente las tareas pausadas.
         paused = list(self.session.scalars(select(QueueTask).where(QueueTask.status == "PAUSED")))
         for item in paused:
             paused_post = self.session.get(Post, item.post_id)
@@ -103,6 +138,7 @@ class DownloadManager:
                 )
 
             post.status, task.status = "DOWNLOADED", "DONE"
+            task.next_retry_at = None
             self.session.add(
                 Download(
                     post_id=post.id,
@@ -157,16 +193,49 @@ class DownloadManager:
             self.session.rollback()
             task = self.session.get(QueueTask, task_id)
             post = self.session.get(Post, post_id)
-            task.status = (
-                "FAILED"
-                if task.attempts >= int(self.settings.get("max_retries", 3))
-                else "QUEUED"
-            )
+            max_retries = int(self.settings.get("max_retries", 3))
+            retry_delays = self.settings.get("download_retry_backoff_seconds", [300, 900, 1800])
+            will_retry = task.attempts < max_retries
+            delay = int(retry_delays[min(task.attempts - 1, len(retry_delays) - 1)]) if will_retry else 0
+            retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay) if will_retry else None
+            task.status = "RETRY_WAIT" if will_retry else "FAILED"
+            task.next_retry_at = retry_at
             task.error = str(exc)
-            post.status = "FAILED" if task.status == "FAILED" else "QUEUED"
+            post.status = "RETRY_WAIT" if will_retry else "FAILED"
             self.session.commit()
-            history.log("ERROR", f"Error descargando {post.original_id}", str(exc))
-            self.logger.exception("Descarga fallida: %s", post.original_id)
+            if will_retry:
+                wait_text = _format_wait(delay)
+                retry_clock = retry_at.astimezone().strftime("%H:%M:%S")
+                warning = (
+                    f"No se ha podido descargar la publicación «{post.title or post.original_id}» "
+                    f"de {creator.name}. Intento {task.attempts}/{max_retries}. "
+                    f"Próximo reintento en {wait_text} (aprox. a las {retry_clock})."
+                )
+                history.log("ERROR", warning, str(exc))
+                self.logger.warning("%s Motivo: %s", warning, str(exc))
+            else:
+                warning = (
+                    f"No se ha podido descargar la publicación «{post.title or post.original_id}» "
+                    f"de {creator.name}. Se han agotado los {max_retries} intentos; "
+                    "no quedan reintentos automáticos."
+                )
+                history.log("ERROR", warning, str(exc))
+                self.logger.error("%s Motivo: %s", warning, str(exc))
             if self.notifier:
-                self.notifier.send(f"**SocialVault — error de descarga**\n{post.title or post.original_id}\n{str(exc)[:1000]}", category="alerts")
+                notice = (
+                    f"**SocialVault — advertencia de descarga**\\n"
+                    f"Creador: {creator.name}\\n"
+                    f"Plataforma: {post.platform}\\n"
+                    f"Publicación: {post.title or post.original_id}\\n"
+                    f"Enlace: {post.url}\\n"
+                    f"Motivo: {str(exc)[:700]}\\n"
+                )
+                if will_retry:
+                    notice += (
+                        f"**No se ha podido descargar.** Próximo reintento en {wait_text} "
+                        f"(aprox. a las {retry_clock}). Intento {task.attempts}/{max_retries}."
+                    )
+                else:
+                    notice += f"**No se ha podido descargar.** Se agotaron los {max_retries} intentos; no habrá más reintentos automáticos."
+                self.notifier.send(notice, category="alerts")
         return True
