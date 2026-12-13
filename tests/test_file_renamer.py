@@ -54,9 +54,9 @@ def test_safe_filename_decodes_html_entities_and_preserves_entity_letters(tmp_pa
 def test_rename_download_repairs_legacy_encoded_title_and_moves_old_folder(tmp_path):
     from socialvault.utils.validators import safe_filename
 
-    old_folder = tmp_path / f"{safe_filename('*&#x69;ve me', 150)} [video123]"
+    old_folder = tmp_path / "_&#____ve me [video123]"
     old_folder.mkdir()
-    old_media = old_folder / f"{safe_filename('*&#x69;ve me', 150)} [video123].mp4"
+    old_media = old_folder / "_&#____ve me [video123].mp4"
     old_media.write_bytes(b"video")
     (old_folder / old_media.with_suffix(".json").name).write_text(
         '{"title": "*&#x69;ve me", "filename": "old.mp4"}', encoding="utf-8"

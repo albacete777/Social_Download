@@ -22,7 +22,7 @@ Si yt-dlp recibe una respuesta explícita de límite (por ejemplo HTTP 429 o thr
 - Adaptadores por plataforma basados en yt-dlp.
 - Cada publicación se guarda en una carpeta propia con el título y el ID; dentro quedan sus archivos multimedia y metadatos.
 - Descargas con el título real de cada publicación en el nombre del archivo (y su ID para evitar duplicados), manteniendo la extensión original.
-- Al iniciar, renombra automáticamente los archivos descargados anteriormente que aún tengan nombres basados solo en IDs, actualizando también la ruta SQLite y los metadatos JSON.
+- Al iniciar, repara y normaliza los nombres de todas las descargas registradas, incluyendo títulos con entidades HTML mal interpretadas por versiones anteriores; actualiza carpetas, archivos multimedia, sidecars, metadatos JSON y rutas SQLite.
 - Descargas con hash SHA-256, metadatos JSON e historial TXT por creador.
 - Logs rotativos, backups SQLite, CLI Rich y configuración JSON.
 - El instalador solicita la carpeta de vídeos y puede configurar Discord.
