@@ -10,6 +10,7 @@ Herramienta Python para descubrir publicaciones y organizar descargas de creador
 - Descargas con la API Python de yt-dlp, reanudación nativa cuando el servidor/formato lo admite y hash SHA-256.
 - Historial TXT por creador, metadatos JSON, logs rotativos y backups SQLite.
 - CLI Rich, configuración JSON y webhook Discord opcional.
+- El instalador pregunta dónde guardar los vídeos, comprueba que la carpeta sea escribible y guarda la ruta.
 
 ## Requisitos
 Python 3.11+. FFmpeg recomendado para combinar audio/vídeo. Instala FFmpeg desde el gestor de paquetes de tu sistema o desde https://ffmpeg.org/.
@@ -17,10 +18,10 @@ Python 3.11+. FFmpeg recomendado para combinar audio/vídeo. Instala FFmpeg desd
 ## Instalación
 ```bash
 git clone https://github.com/albacete777/Social_Download.git
-cd SocialVault
+cd Social_Download
 python setup.py
 ```
-El instalador permite crear/reutilizar `.venv` e instala `requirements.txt`. Activa el entorno virtual si quieres ejecutar con `python`; también puedes invocar directamente `.venv/bin/python` (Windows: `.venv\Scripts\python.exe`).
+El instalador permite crear/reutilizar `.venv`, instala `requirements.txt` y solicita la carpeta raíz para los vídeos. La ruta se guarda en `config/settings.json`. Activa el entorno virtual si quieres ejecutar con `python`; también puedes invocar directamente `.venv/bin/python` (Windows: `.venv\\Scripts\\python.exe`).
 
 ## Uso
 ```bash
@@ -38,6 +39,14 @@ python main.py --statistics
 ## Configuración
 Edita `config/settings.json`. Intervalo mínimo de monitorización: 30 segundos. `quality`: `best`, `1080p`, `720p` u `original`. `ytdlp_options` permite opciones avanzadas de yt-dlp; evita introducir secretos.
 
+La opción `download_dir` contiene la carpeta raíz donde se guardan los vídeos. Puedes cambiarla manualmente en cualquier momento; las siguientes descargas utilizarán la nueva ruta. Dentro se crean automáticamente carpetas por creador, plataforma y tipo de contenido, por ejemplo:
+```text
+<carpeta_elegida>/
+└── Nombre del creador/
+    └── youtube/
+        └── videos/
+```
+
 Para Discord copia `.env.example` a `.env`, establece `DISCORD_WEBHOOK_URL` y activa `discord_enabled` en settings. Nunca publiques `.env`.
 
 ## Importación channels.txt
@@ -51,7 +60,7 @@ La importación por lotes está prevista en el parser de la siguiente iteración
 
 ## Estructura
 - `src/socialvault/`: lógica modular.
-- `creators/`: biblioteca y `historial.txt` por creador.
+- `creators/`: biblioteca de historial y metadatos por creador.
 - `config/`: configuración.
 - `logs/`: actividad y errores.
 - `backups/`: backups SQLite.
@@ -62,7 +71,7 @@ Actualizar dentro del entorno:
 ```bash
 .venv/bin/python -m pip install --upgrade yt-dlp
 ```
-En Windows usa `.venv\Scripts\python.exe -m pip install --upgrade yt-dlp`.
+En Windows usa `.venv\\Scripts\\python.exe -m pip install --upgrade yt-dlp`.
 
 ## Backups
 `python main.py --backup` genera una copia consistente mediante la API de backup de SQLite.

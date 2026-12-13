@@ -13,8 +13,10 @@ DEFAULTS = {
     "ffmpeg_location": None, "ytdlp_options": {}
 }
 
+
 class ConfigError(ValueError):
     pass
+
 
 def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
     path = Path(path)
@@ -34,6 +36,8 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         raise ConfigError("quality debe ser best, 1080p, 720p u original.")
     if not isinstance(result["max_concurrent_downloads"], int) or result["max_concurrent_downloads"] < 1:
         raise ConfigError("max_concurrent_downloads debe ser >= 1.")
+    if not isinstance(result["download_dir"], str) or not result["download_dir"].strip():
+        raise ConfigError("download_dir debe ser una ruta no vacía.")
     if not isinstance(result["ytdlp_options"], dict):
         raise ConfigError("ytdlp_options debe ser un objeto.")
     return result

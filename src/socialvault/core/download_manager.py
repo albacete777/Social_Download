@@ -3,9 +3,10 @@ from sqlalchemy import select
 from ..database.models import QueueTask, Post, Download
 from ..services.ytdlp_downloader import YtDlpDownloader
 from ..services.history_logger import HistoryLogger
-from ..services.file_manager import creator_directory
+from ..services.file_manager import creator_directory, download_directory
 from ..services.metadata import write_metadata
 from ..utils.validators import safe_filename
+
 
 class DownloadManager:
     def __init__(self, session, settings, logger, notifier=None):
@@ -16,7 +17,6 @@ class DownloadManager:
         if not task:
             return False
         post = self.session.get(Post, task.post_id)
-        channel = post  # channel lookup is explicit below to keep ORM state simple
         from ..database.models import Channel
         ch = self.session.get(Channel, post.channel_id)
         creator = ch.creator
@@ -27,7 +27,8 @@ class DownloadManager:
         history.log("DOWNLOAD", f"Iniciando descarga: {post.title or post.original_id}",
                     f"Plataforma: {post.platform} | ID: {post.original_id} | URL: {post.url}")
         try:
-            destination = creator_directory(creator.name) / post.platform / "videos"
+            root = self.settings.get("download_dir", "downloads")
+            destination = download_directory(root, creator.name, post.platform)
             result = YtDlpDownloader(self.settings).download(post.url, destination, post.original_id)
             metadata_path = Path(result["path"]).with_suffix(".json")
             write_metadata(metadata_path, {"id": post.original_id, "title": post.title, "description": post.description,
@@ -40,7 +41,7 @@ class DownloadManager:
             history.log("SUCCESS", f"Descarga completada: {post.title or post.original_id}",
                         f"Ruta: {result['path']} | Tamaño: {result['size_bytes']} bytes")
             if self.notifier:
-                self.notifier.send(f"SocialVault: descarga completada — {creator.name} / {post.title or post.original_id}\\n{post.url}")
+                self.notifier.send(f"SocialVault: descarga completada — {creator.name} / {post.title or post.original_id}\n{post.url}")
         except Exception as exc:
             self.session.rollback()
             task = self.session.get(QueueTask, task.id)
