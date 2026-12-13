@@ -69,8 +69,9 @@ def main():
     def run_monitor(force=False):
         # Cada ejecución del monitor usa su propia sesión: SQLAlchemy Session no
         # debe compartirse entre el hilo del scheduler y el hilo de descargas.
-        with db.Session() as scan_session:
-            Monitor(scan_session, logger, settings).check_all(force=force)
+        with operation_lock:
+            with db.Session() as scan_session:
+                Monitor(scan_session, logger, settings).check_all(force=force)
 
     if args.add_channel:
         name = console.input("Nombre del creador: ").strip()
@@ -142,7 +143,6 @@ def main():
     scheduler = Scheduler(run_monitor, settings["monitor_interval_seconds"])
     downloader = DownloadManager(session, settings, logger, notifier)
     scheduler.start()
-    operation_lock = threading.Lock()
     update_bot = None
     if settings.get("ytdlp_auto_update_check", True) and settings.get("discord_update_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN") and settings.get("discord_update_channel_id"):
         update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"], settings.get("ytdlp_update_check_interval_seconds", 21600), operation_lock=operation_lock)
