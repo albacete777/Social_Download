@@ -115,7 +115,20 @@ def main():
         session.close()
         return
 
-    # Migra nombres antiguos de descargas al título real de cada publicación.\n    migrated = 0\n    for record in session.scalars(select(Download).where(Download.path.is_not(None))):\n        post = session.get(Post, record.post_id)\n        if post and record.path:\n            new_path = rename_download(record.path, post.title, post.original_id)\n            if new_path and new_path != record.path:\n                record.path = new_path\n                migrated += 1\n    if migrated:\n        session.commit()\n        logger.info("Se actualizaron %s nombres de archivos antiguos.", migrated)\n\n    # Recupera tareas interrumpidas por un apagado o reinicio inesperado.
+    # Migra nombres antiguos de descargas al título real de cada publicación.
+    migrated = 0
+    for record in session.scalars(select(Download).where(Download.path.is_not(None))):
+        post = session.get(Post, record.post_id)
+        if post and record.path:
+            new_path = rename_download(record.path, post.title, post.original_id)
+            if new_path and new_path != record.path:
+                record.path = new_path
+                migrated += 1
+    if migrated:
+        session.commit()
+        logger.info("Se actualizaron %s nombres de archivos antiguos.", migrated)
+
+    # Recupera tareas interrumpidas por un apagado o reinicio inesperado.
     QueueManager(session).recover()
 
     if args.download_history:
