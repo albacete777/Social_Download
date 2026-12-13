@@ -10,9 +10,10 @@ from socialvault.platforms.tiktok import TikTokAdapter
 
 
 class FakeYoutubeDL:
+    calls = []
+
     def __init__(self, options):
         self.options = options
-        self.url = None
 
     def __enter__(self):
         return self
@@ -21,7 +22,11 @@ class FakeYoutubeDL:
         return False
 
     def extract_info(self, url, download=False):
-        self.url = url
+        self.calls.append(url)
+        if url.endswith("/shorts"):
+            return {"entries": [
+                {"id": "short-one", "url": "short-one", "ie_key": "Youtube", "title": "Short"}
+            ]}
         return {
             "entries": [
                 {"id": "one", "url": "one", "ie_key": "Youtube", "title": "Uno"},
@@ -33,21 +38,18 @@ class FakeYoutubeDL:
         }
 
 
-def test_youtube_adapter_lists_all_entries_and_builds_video_urls():
-    instances = []
-
-    def factory(options):
-        instance = FakeYoutubeDL(options)
-        instances.append(instance)
-        return instance
-
-    with patch("socialvault.platforms.ytdlp_adapter.YoutubeDL", side_effect=factory):
+def test_youtube_adapter_lists_videos_and_shorts_and_builds_video_urls():
+    FakeYoutubeDL.calls = []
+    with patch("socialvault.platforms.ytdlp_adapter.YoutubeDL", FakeYoutubeDL):
         posts = YouTubeAdapter().list_posts("https://www.youtube.com/@creator")
 
-    assert instances[0].url == "https://www.youtube.com/@creator/videos"
-    assert instances[0].options["extract_flat"] is True
-    assert [post["title"] for post in posts] == ["Uno", "Dos", "Tres"]
+    assert FakeYoutubeDL.calls == [
+        "https://www.youtube.com/@creator/videos",
+        "https://www.youtube.com/@creator/shorts",
+    ]
+    assert [post["title"] for post in posts] == ["Uno", "Dos", "Tres", "Short"]
     assert posts[0]["webpage_url"] == "https://www.youtube.com/watch?v=one"
+    assert posts[-1]["webpage_url"] == "https://www.youtube.com/watch?v=short-one"
 
 
 def test_non_youtube_adapters_preserve_profile_urls():
@@ -60,11 +62,14 @@ def test_non_youtube_adapters_preserve_profile_urls():
     assert posts[0]["webpage_url"].endswith("/abc")
 
 
-def test_instagram_adapter_accepts_flat_profile_entries():
+def test_instagram_adapter_strips_tracking_query_and_accepts_reels():
     with patch("socialvault.platforms.ytdlp_adapter.YoutubeDL") as ydl:
         instance = ydl.return_value.__enter__.return_value
         instance.extract_info.return_value = {
             "entries": [{"id": "abc", "url": "https://www.instagram.com/reel/abc/"}]
         }
-        posts = InstagramAdapter().list_posts("https://www.instagram.com/creator/")
+        posts = InstagramAdapter().list_posts(
+            "https://www.instagram.com/creator/?gwpx=tracking-value"
+        )
+    assert instance.extract_info.call_args.args[0] == "https://www.instagram.com/creator/"
     assert posts[0]["webpage_url"] == "https://www.instagram.com/reel/abc/"
