@@ -8,7 +8,9 @@ DEFAULTS = {
     "quality": "best", "preferred_format": "mp4",
     "max_concurrent_downloads": 1, "download_pause_seconds": 2, "download_pause_min_seconds": 15, "download_pause_max_seconds": 45,
     "rate_limit_backoff_seconds": [300, 900, 1800, 7200],
-    "max_retries": 0, "download_retry_max_attempts": 0, "download_profile_pictures": False,
+    "download_retry_backoff_seconds": [300, 900, 1800, 2700, 3600, 4500, 5400, 6300, 7200],
+    "download_retry_max_attempts": 0,
+    "max_retries": 0, "download_profile_pictures": False,
     "discord_enabled": False, "discord_webhook_mode": "single", "log_level": "INFO",
     "youtube_cookies_file": None, "ytdlp_auto_update_check": True,
     "ytdlp_update_check_interval_seconds": 21600, "discord_update_bot_enabled": False,
@@ -46,8 +48,10 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         raise ConfigError("ytdlp_options debe ser un objeto.")
     if result["discord_webhook_mode"] not in {"single", "separate"}:
         raise ConfigError("discord_webhook_mode debe ser single o separate.")
-    if not isinstance(result["download_retry_backoff_seconds"], list) or not result["download_retry_backoff_seconds"] or any(not isinstance(x, int) or x < 1 for x in result["download_retry_backoff_seconds"]):
+    if not isinstance(result["download_retry_backoff_seconds"], list) or not result["download_retry_backoff_seconds"] or any(type(x) is not int or x < 1 for x in result["download_retry_backoff_seconds"]):
         raise ConfigError("download_retry_backoff_seconds debe ser una lista de enteros positivos.")
+    if type(result["download_retry_max_attempts"]) is not int or result["download_retry_max_attempts"] < 0:
+        raise ConfigError("download_retry_max_attempts debe ser un entero >= 0 (0 = ilimitado).")
     if not isinstance(result["rate_limit_backoff_seconds"], list) or not result["rate_limit_backoff_seconds"] or any(not isinstance(x, int) or x < 1 for x in result["rate_limit_backoff_seconds"]):
         raise ConfigError("rate_limit_backoff_seconds debe ser una lista de enteros positivos.")
     if result["download_pause_min_seconds"] < 0 or result["download_pause_max_seconds"] < result["download_pause_min_seconds"]:
