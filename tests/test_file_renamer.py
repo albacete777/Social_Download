@@ -119,3 +119,18 @@ def test_rename_download_collects_leftovers_from_sibling_legacy_folder(tmp_path)
     assert (new_folder / "descripcion.txt").read_text(encoding="utf-8") == "Descripción antigua"
     assert not old_folder.exists()
 
+
+
+def test_rename_download_recovers_folder_when_database_primary_path_is_missing(tmp_path):
+    old_folder = tmp_path / "Broken title [post99]"
+    old_folder.mkdir()
+    leftover = old_folder / "randomly-named-image.jpg"
+    leftover.write_bytes(b"image")
+    stale_primary_path = old_folder / "missing-primary.mp4"
+
+    recovered = Path(rename_download(stale_primary_path, "Correct title", "post99"))
+    new_folder = tmp_path / "Correct title [post99]"
+
+    assert recovered == new_folder / "Correct title [post99].jpg"
+    assert recovered.read_bytes() == b"image"
+    assert not old_folder.exists()
