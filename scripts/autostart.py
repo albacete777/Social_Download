@@ -76,7 +76,19 @@ def install_macos() -> None:
     print("SocialVault se iniciará al iniciar sesión y launchd lo reiniciará si se cierra inesperadamente.")
 
 
+def systemd_escape_path(value: str) -> str:
+    """Escape a filesystem path for non-command systemd unit directives."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace(" ", "\\x20")
+        .replace("\\t", "\\x09")
+        .replace("\\n", "\\x0a")
+        .replace("\\r", "\\x0d")
+    )
+
+
 def systemd_quote(value: str) -> str:
+    """Quote one argument in systemd's ExecStart command-line syntax."""
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
@@ -92,12 +104,12 @@ def install_linux() -> None:
         "Wants=network-online.target\n\n"
         "[Service]\n"
         "Type=simple\n"
-        f"WorkingDirectory={systemd_quote(str(ROOT))}\n"
+        f"WorkingDirectory={systemd_escape_path(str(ROOT))}\n"
         f"ExecStart={systemd_quote(str(PYTHON))} {systemd_quote(str(MAIN))}\n"
         "Restart=always\n"
         "RestartSec=10\n"
-        f"StandardOutput=append:{log_dir / 'autostart.log'}\n"
-        f"StandardError=append:{log_dir / 'autostart.log'}\n\n"
+        "StandardOutput=journal\n"
+        "StandardError=journal\n\n"
         "[Install]\n"
         "WantedBy=default.target\n"
     )
