@@ -71,7 +71,7 @@ def _move_one_media(source: Path, folder: Path, title: str, post_id: str) -> Pat
 
 
 def rename_download(path: str | Path | None, title: str | None, post_id: str) -> str | None:
-    """Normaliza una publicación y migra todos los medios de su antigua carpeta."""
+    """Normaliza una publicación y reúne todos sus medios desde carpetas antiguas."""
     if not path:
         return path
     source = Path(path)
@@ -81,31 +81,48 @@ def rename_download(path: str | Path | None, title: str | None, post_id: str) ->
     normalized_title = normalize_title(title) or post_id
     folder_name = publication_folder(normalized_title, post_id)
     clean_id = safe_filename(post_id, max_length=50)
-    old_folder = source.parent
+    current_parent = source.parent
 
-    # Si el archivo ya está en una carpeta identificada por su ID, migramos
-    # todos sus archivos. Si está directamente en la carpeta del creador,
-    # movemos solo este archivo para no mezclar publicaciones diferentes.
-    is_publication_folder = old_folder.name.endswith(f"[{clean_id}]")
-    root = old_folder.parent if is_publication_folder else old_folder
+    # Las carpetas de publicación se identifican por el ID. Aunque la base de
+    # datos ya apunte a la carpeta nueva, puede quedar una carpeta hermana
+    # antigua con otros vídeos/imágenes que la migración previa no trasladó.
+    if current_parent.name.endswith(f"[{clean_id}]"):
+        root = current_parent.parent
+    else:
+        root = current_parent
     folder = root / folder_name
     folder.mkdir(parents=True, exist_ok=True)
 
-    if is_publication_folder:
-        entries = list(old_folder.iterdir())
+    old_folders = [
+        candidate for candidate in root.iterdir()
+        if candidate.is_dir()
+        and candidate.name.endswith(f"[{clean_id}]")
+        and candidate != folder
+    ]
+    source_is_in_publication_folder = current_parent.name.endswith(f"[{clean_id}]")
+
+    entries: list[Path] = []
+    if source_is_in_publication_folder:
+        entries.extend(list(current_parent.iterdir()))
     else:
-        entries = [source]
+        entries.append(source)
+    for old_folder in old_folders:
+        entries.extend(list(old_folder.iterdir()))
+    # Incluye el contenido de destino para corregir nombres de medios secundarios
+    # que ya se hubieran trasladado en una ejecución anterior.
+    entries.extend(list(folder.iterdir()))
 
     migrated_source = None
+    seen: set[Path] = set()
     for entry in entries:
-        if not entry.is_file():
+        if entry in seen or not entry.is_file():
             continue
+        seen.add(entry)
         suffix = entry.suffix.lower()
         if suffix in {".txt", ".html"}:
             destination = folder / entry.name
             if entry != destination:
                 if destination.exists():
-                    # Conserva ambos archivos si ya había uno distinto con ese nombre.
                     destination = _unique_target(folder, entry.name, entry)
                 shutil.move(str(entry), str(destination))
             continue
@@ -117,17 +134,26 @@ def rename_download(path: str | Path | None, title: str | None, post_id: str) ->
             migrated_source = target
 
     # Elimina únicamente carpetas antiguas que hayan quedado vacías.
-    if is_publication_folder and old_folder != folder and old_folder.exists():
+    for old_folder in old_folders:
         try:
             old_folder.rmdir()
         except OSError:
-            # Puede contener archivos parciales o auxiliares que no se deben borrar.
+            # Conserva cualquier archivo parcial/auxiliar no migrado.
+            pass
+    if source_is_in_publication_folder and current_parent != folder:
+        try:
+            current_parent.rmdir()
+        except OSError:
             pass
 
     if migrated_source is not None:
         return str(migrated_source)
-
-    # La ruta de origen pudo haber sido un archivo que ya no existe tras una
-    # migración previa; devuelve la ruta canónica si está disponible.
     expected = folder / publication_filename(normalized_title, post_id, source.suffix)
-    return str(expected) if expected.exists() else (str(source) if source.exists() else path)
+    if expected.exists():
+        return str(expected)
+    # Si el archivo principal se renombró previamente con sufijo por colisión,
+    # devuelve la ruta de ese archivo en el destino.
+    for candidate in folder.glob(f"{Path(publication_filename(normalized_title, post_id, source.suffix)).stem}*{source.suffix}"):
+        if candidate.is_file():
+            return str(candidate)
+    return str(source) if source.exists() else path

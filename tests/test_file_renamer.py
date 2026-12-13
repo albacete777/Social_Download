@@ -97,3 +97,25 @@ def test_rename_download_moves_all_media_from_legacy_publication_folder(tmp_path
     assert metadata["filename"] == renamed.name
     assert metadata["path"] == str(renamed)
 
+def test_rename_download_collects_leftovers_from_sibling_legacy_folder(tmp_path):
+    new_folder = tmp_path / "Correct title [post77]"
+    new_folder.mkdir()
+    already_migrated = new_folder / "Correct title [post77].mp4"
+    already_migrated.write_bytes(b"main video")
+
+    old_folder = tmp_path / "Broken title [post77]"
+    old_folder.mkdir()
+    leftover = old_folder / "Broken title [post77].webm"
+    leftover.write_bytes(b"second video")
+    (old_folder / "Broken title [post77].json").write_text(
+        '{"title": "Broken title", "filename": "old.webm"}', encoding="utf-8"
+    )
+    (old_folder / "descripcion.txt").write_text("Descripción antigua", encoding="utf-8")
+
+    result = Path(rename_download(already_migrated, "Correct title", "post77"))
+
+    assert result == already_migrated
+    assert (new_folder / "Correct title [post77] (2).webm").read_bytes() == b"second video"
+    assert (new_folder / "descripcion.txt").read_text(encoding="utf-8") == "Descripción antigua"
+    assert not old_folder.exists()
+
