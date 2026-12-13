@@ -1,0 +1,16 @@
+{
+  "monitor_interval_seconds": 300,
+  "download_dir": "downloads",
+  "quality": "best",
+  "preferred_format": "mp4",
+  "max_concurrent_downloads": 1,
+  "download_pause_seconds": 2,
+  "max_retries": 3,
+  "download_profile_pictures": false,
+  "discord_enabled": false,
+  "log_level": "INFO",
+  "storage_limit_gb": null,
+  "storage_warning_percent": 85,
+  "ffmpeg_location": null,
+  "ytdlp_options": {}
+}

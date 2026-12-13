@@ -12,16 +12,15 @@ Herramienta Python para descubrir publicaciones y organizar descargas de creador
 - CLI Rich, configuración JSON y webhook Discord opcional.
 
 ## Requisitos
-Python 3.11+. FFmpeg recomendado para combinar audio/vídeo. Instala FFmpeg desde https://ffmpeg.org/.
+Python 3.11+. FFmpeg recomendado para combinar audio/vídeo. Instala FFmpeg desde el gestor de paquetes de tu sistema o desde https://ffmpeg.org/.
 
 ## Instalación
 ```bash
 git clone https://github.com/albacete777/Social_Download.git
-cd Social_Download
+cd SocialVault
 python setup.py
 ```
-
-El instalador permite crear/reutilizar `.venv` e instala `requirements.txt`.
+El instalador permite crear/reutilizar `.venv` e instala `requirements.txt`. Activa el entorno virtual si quieres ejecutar con `python`; también puedes invocar directamente `.venv/bin/python` (Windows: `.venv\Scripts\python.exe`).
 
 ## Uso
 ```bash
@@ -37,7 +36,18 @@ python main.py --statistics
 ```
 
 ## Configuración
-Edita `config/settings.json`. Para Discord copia `.env.example` a `.env`, establece `DISCORD_WEBHOOK_URL` y activa `discord_enabled` en settings. Nunca publiques `.env`.
+Edita `config/settings.json`. Intervalo mínimo de monitorización: 30 segundos. `quality`: `best`, `1080p`, `720p` u `original`. `ytdlp_options` permite opciones avanzadas de yt-dlp; evita introducir secretos.
+
+Para Discord copia `.env.example` a `.env`, establece `DISCORD_WEBHOOK_URL` y activa `discord_enabled` en settings. Nunca publiques `.env`.
+
+## Importación channels.txt
+Formato:
+```text
+# CREADOR: Nombre
+https://www.youtube.com/@canal
+https://www.tiktok.com/@usuario
+```
+La importación por lotes está prevista en el parser de la siguiente iteración; la versión inicial permite registrar canales mediante `--add-channel`.
 
 ## Estructura
 - `src/socialvault/`: lógica modular.
@@ -48,10 +58,14 @@ Edita `config/settings.json`. Para Discord copia `.env.example` a `.env`, establ
 - `tests/`: pruebas automáticas.
 
 ## yt-dlp
-Actualiza dentro del entorno:
+Actualizar dentro del entorno:
 ```bash
 .venv/bin/python -m pip install --upgrade yt-dlp
 ```
+En Windows usa `.venv\Scripts\python.exe -m pip install --upgrade yt-dlp`.
+
+## Backups
+`python main.py --backup` genera una copia consistente mediante la API de backup de SQLite.
 
 ## Limitaciones y uso responsable
 - Instagram y TikTok pueden limitar extracción de perfiles, feeds, metadatos o contenido; YouTube también cambia sus extractores.

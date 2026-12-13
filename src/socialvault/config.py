@@ -1,0 +1,39 @@
+from __future__ import annotations
+import json
+from pathlib import Path
+from typing import Any
+
+DEFAULTS = {
+    "monitor_interval_seconds": 300, "download_dir": "downloads",
+    "quality": "best", "preferred_format": "mp4",
+    "max_concurrent_downloads": 1, "download_pause_seconds": 2,
+    "max_retries": 3, "download_profile_pictures": False,
+    "discord_enabled": False, "log_level": "INFO",
+    "storage_limit_gb": None, "storage_warning_percent": 85,
+    "ffmpeg_location": None, "ytdlp_options": {}
+}
+
+class ConfigError(ValueError):
+    pass
+
+def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
+    path = Path(path)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(DEFAULTS, indent=2), encoding="utf-8")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ConfigError(f"No se pudo leer {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError("settings.json debe contener un objeto JSON.")
+    result = DEFAULTS | data
+    if not isinstance(result["monitor_interval_seconds"], int) or result["monitor_interval_seconds"] < 30:
+        raise ConfigError("monitor_interval_seconds debe ser un entero >= 30.")
+    if result["quality"] not in {"best", "1080p", "720p", "original"}:
+        raise ConfigError("quality debe ser best, 1080p, 720p u original.")
+    if not isinstance(result["max_concurrent_downloads"], int) or result["max_concurrent_downloads"] < 1:
+        raise ConfigError("max_concurrent_downloads debe ser >= 1.")
+    if not isinstance(result["ytdlp_options"], dict):
+        raise ConfigError("ytdlp_options debe ser un objeto.")
+    return result
