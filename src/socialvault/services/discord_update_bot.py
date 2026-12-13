@@ -31,13 +31,15 @@ class YtDlpUpdateBot:
     async def _send_updates_webhook(self, message, everyone=False):
         webhook = os.getenv("DISCORD_UPDATES_WEBHOOK_URL")
         if not webhook:
-            return
+            return False
         try:
             async with httpx.AsyncClient(timeout=15) as client:
-                await client.post(webhook, json={
+                response = await client.post(webhook, json={
                     "content": message[:1900],
                     "allowed_mentions": {"parse": ["everyone"] if everyone else []},
                 })
+                response.raise_for_status()
+            return True
         except Exception:
             self.logger.exception("No se pudo enviar el aviso al webhook de actualizaciones.")
             return False
@@ -62,11 +64,18 @@ class YtDlpUpdateBot:
                 current, latest = version("yt-dlp"), await self.latest_version()
                 if Version(latest) > Version(current) and latest != self._last_notified:
                     channel = self.client.get_channel(self.channel_id) or await self.client.fetch_channel(self.channel_id)
-                    view = discord.ui.View(timeout=None)
-                    view.add_item(UpdateNowButton(self))
+                    ping_sent = await self._send_updates_webhook(
+                        f"@everyone **Nueva versión de yt-dlp disponible**\\nInstalada: {current} · Disponible: {latest}",
+                        everyone=True,
+                    )
+                    alert = f"**Actualización disponible: yt-dlp {latest}**\\nPulsa el botón para actualizar ahora."
+                    if not ping_sent:
+                        alert = f"@everyone {alert}"
                     await channel.send(
-                        f"@everyone **Nueva versión de yt-dlp disponible**\nInstalada: `{current}` · Disponible: `{latest}`\nPulsa para actualizar.",
-                        view=view, allowed_mentions=discord.AllowedMentions(everyone=True))
+                        alert,
+                        view=self.view,
+                        allowed_mentions=discord.AllowedMentions(everyone=not ping_sent),
+                    )
                     self._last_notified = latest
             except Exception:
                 self.logger.exception("Error comprobando la versión de yt-dlp.")
