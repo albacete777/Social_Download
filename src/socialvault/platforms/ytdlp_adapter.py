@@ -23,32 +23,36 @@ class YtDlpAdapter(PlatformAdapter):
         except ValueError:
             return False
 
-    def _listing_url(self, channel_url: str) -> str:
-        """Usa la pestaña de vídeos en canales de YouTube, no la portada."""
-        if self.platform != "youtube":
-            return channel_url
-
+    def _listing_urls(self, channel_url: str) -> list[str]:
+        """Devuelve las secciones que deben consultarse para descubrir contenido."""
         parts = urlsplit(channel_url.strip())
         path = parts.path.rstrip("/")
-        if not path:
-            return channel_url
 
-        last = path.rsplit("/", 1)[-1]
+        if self.platform == "instagram":
+            # Los parámetros de seguimiento efímeros no forman parte del perfil.
+            clean_path = path or "/"
+            return [urlunsplit((parts.scheme, parts.netloc, clean_path + "/", "", ""))]
+
+        if self.platform != "youtube" or not path:
+            return [channel_url]
+
+        segments = path.split("/")
+        last = segments[-1]
         is_channel_root = (
             last.startswith("@")
-            or (len(path.split("/")) >= 2 and path.split("/")[-2] in {"channel", "c", "user"})
+            or (len(segments) >= 3 and segments[-2] in {"channel", "c", "user"})
         )
         if is_channel_root:
-            path += "/videos"
-            return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
-        return channel_url
+            base = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+            # YouTube separa vídeos normales y Shorts en pestañas distintas.
+            return [base + "/videos", base + "/shorts"]
+        return [channel_url]
 
     def _video_url(self, entry: dict) -> str | None:
         url = entry.get("webpage_url") or entry.get("original_url") or entry.get("url")
         if isinstance(url, str) and url.startswith(("http://", "https://")):
             return url
 
-        # extract_flat devuelve a menudo el ID, no la URL reproducible, en YouTube.
         extractor = str(entry.get("ie_key") or entry.get("extractor_key") or "").lower()
         video_id = entry.get("id")
         if self.platform == "youtube" and video_id and (
@@ -62,39 +66,38 @@ class YtDlpAdapter(PlatformAdapter):
             "quiet": True,
             "no_warnings": True,
             "skip_download": True,
-            # Flat evita resolver cada vídeo durante el descubrimiento, pero conserva
-            # la lista completa del canal/playlist en lugar de tratarlo como un vídeo.
             "extract_flat": True,
             "ignoreerrors": True,
         }
-        with YoutubeDL(options) as ydl:
-            info = ydl.extract_info(self._listing_url(channel_url), download=False)
-
-        if not info:
-            return []
-
-        pending = list(info.get("entries") or [info])
         posts: list[dict] = []
         seen: set[str] = set()
 
-        # Algunos extractores anidan playlists. Se recorren todas sus entradas.
-        while pending:
-            entry = pending.pop(0)
-            if not isinstance(entry, dict):
-                continue
-            nested = entry.get("entries")
-            if nested is not None:
-                pending.extend(item for item in nested if item is not None)
+        # Consultar ambas pestañas evita omitir Shorts de los canales.
+        for listing_url in self._listing_urls(channel_url):
+            with YoutubeDL(options) as ydl:
+                info = ydl.extract_info(listing_url, download=False)
+
+            if not info:
                 continue
 
-            url = self._video_url(entry)
-            if not url or url in seen:
-                continue
-            item = dict(entry)
-            item["webpage_url"] = url
-            item["url"] = url
-            item.setdefault("id", url)
-            seen.add(url)
-            posts.append(item)
+            pending = list(info.get("entries") or [info])
+            while pending:
+                entry = pending.pop(0)
+                if not isinstance(entry, dict):
+                    continue
+                nested = entry.get("entries")
+                if nested is not None:
+                    pending.extend(item for item in nested if item is not None)
+                    continue
+
+                url = self._video_url(entry)
+                if not url or url in seen:
+                    continue
+                item = dict(entry)
+                item["webpage_url"] = url
+                item["url"] = url
+                item.setdefault("id", url)
+                seen.add(url)
+                posts.append(item)
 
         return posts
