@@ -142,6 +142,10 @@ def main():
     scheduler = Scheduler(run_monitor, settings["monitor_interval_seconds"])
     downloader = DownloadManager(session, settings, logger, notifier)
     scheduler.start()
+    update_bot = None
+    if settings.get("discord_update_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN") and settings.get("discord_update_channel_id"):
+        update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"], settings.get("ytdlp_update_check_interval_seconds", 21600))
+        update_bot.start()
     stopping = False
 
     def stop(*_):
@@ -154,12 +158,13 @@ def main():
     try:
         while not stopping:
             processed = downloader.process_one()
-            if not processed:
-                time.sleep(max(1, settings["download_pause_seconds"]))
-            else:
-                time.sleep(max(0, settings["download_pause_seconds"]))
+            low = int(settings.get("download_pause_min_seconds", settings["download_pause_seconds"]))
+            high = int(settings.get("download_pause_max_seconds", settings["download_pause_seconds"]))
+            time.sleep(random.uniform(low, high) if processed else 2)
     finally:
         scheduler.shutdown()
+        if update_bot:
+            update_bot.close()
         session.close()
 
 

@@ -45,7 +45,7 @@ class YtDlpUpdateBot:
                     view = discord.ui.View(timeout=None)
                     view.add_item(UpdateNowButton(self))
                     await channel.send(
-                        f"@everyone **Nueva versión de yt-dlp disponible**\\nInstalada: `{current}` · Disponible: `{latest}`\\nPulsa para actualizar.",
+                        f"@everyone **Nueva versión de yt-dlp disponible**\nInstalada: `{current}` · Disponible: `{latest}`\nPulsa para actualizar.",
                         view=view, allowed_mentions=discord.AllowedMentions(everyone=True))
                     self._last_notified = latest
             except Exception:
@@ -72,7 +72,7 @@ class YtDlpUpdateBot:
                 await interaction.channel.send(f"SocialVault: actualización completada. yt-dlp {current}.")
             else:
                 await interaction.followup.send(
-                    f"**La actualización ha fallado** (código {process.returncode}).\\n```\\n{tail}\\n```",
+                    f"**La actualización ha fallado** (código {process.returncode}).\n```\n{tail}\n```",
                     ephemeral=True)
         except Exception as exc:
             self.logger.exception("No se pudo actualizar yt-dlp.")

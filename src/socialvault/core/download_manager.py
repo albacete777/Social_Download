@@ -166,5 +166,5 @@ class DownloadManager:
             history.log("ERROR", f"Error descargando {post.original_id}", str(exc))
             self.logger.exception("Descarga fallida: %s", post.original_id)
             if self.notifier:
-                self.notifier.send(f"**SocialVault — error de descarga**\\n{post.title or post.original_id}\\n{str(exc)[:1000]}", category="alerts")
+                self.notifier.send(f"**SocialVault — error de descarga**\n{post.title or post.original_id}\n{str(exc)[:1000]}", category="alerts")
         return True

@@ -56,23 +56,65 @@ def choose_download_directory(settings):
         return
 
 
-def configure_discord(settings):
-    """Guarda el webhook y activa realmente las notificaciones."""
+def _save_env(values):
     envfile = ROOT / ".env"
-    if not envfile.exists():
-        envfile.write_text("DISCORD_WEBHOOK_URL=\n", encoding="utf-8")
+    existing = {}
+    if envfile.exists():
+        for line in envfile.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                key, value = line.split("=", 1)
+                existing[key.strip()] = value.strip()
+    existing.update(values)
+    envfile.write_text("".join(f"{key}={value}\\n" for key, value in existing.items()), encoding="utf-8")
 
+
+def configure_discord(settings):
     if not Confirm.ask("¿Configurar notificaciones Discord?", default=bool(settings.get("discord_enabled"))):
-        return
-
-    webhook = Prompt.ask("Webhook (se guardará en .env)", password=True).strip()
-    if webhook.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
-        envfile.write_text(f"DISCORD_WEBHOOK_URL={webhook}\n", encoding="utf-8")
-        settings["discord_enabled"] = True
-        console.print("[green]Notificaciones Discord activadas.[/green]")
-    else:
         settings["discord_enabled"] = False
-        console.print("[yellow]Formato no reconocido; Discord permanece desactivado.[/yellow]")
+        return
+    mode = Prompt.ask("¿Un webhook único o tres webhooks separados?", choices=["single", "separate"], default=settings.get("discord_webhook_mode", "single"))
+    settings["discord_webhook_mode"] = mode
+    if mode == "single":
+        hook = Prompt.ask("Webhook de Discord", password=True).strip()
+        if not hook.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
+            console.print("[yellow]Webhook no válido; Discord queda desactivado.[/yellow]")
+            settings["discord_enabled"] = False
+            return
+        _save_env({"DISCORD_WEBHOOK_URL": hook})
+    else:
+        values = {}
+        for key, label in (("DISCORD_DOWNLOADS_WEBHOOK_URL", "descargas"), ("DISCORD_UPDATES_WEBHOOK_URL", "actualizaciones"), ("DISCORD_ALERTS_WEBHOOK_URL", "errores y advertencias")):
+            hook = Prompt.ask(f"Webhook para {label}", password=True).strip()
+            if not hook.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
+                console.print(f"[yellow]Webhook de {label} no válido; se cancela la configuración separada.[/yellow]")
+                settings["discord_enabled"] = False
+                return
+            values[key] = hook
+        _save_env(values)
+    settings["discord_enabled"] = True
+    if Confirm.ask("¿Configurar el bot Discord para avisos de yt-dlp con botón «Actualizar ahora»?", default=False):
+        token = Prompt.ask("Token del bot (se guardará en .env)", password=True).strip()
+        channel = Prompt.ask("ID del canal de Discord donde publicará avisos").strip()
+        if token and channel.isdigit():
+            _save_env({"DISCORD_BOT_TOKEN": token})
+            settings["discord_update_bot_enabled"] = True
+            settings["discord_update_channel_id"] = int(channel)
+        else:
+            settings["discord_update_bot_enabled"] = False
+            console.print("[yellow]Token o ID inválido; el botón interactivo queda desactivado.[/yellow]")
+    if Confirm.ask("¿Usar cookies de tu propia sesión de YouTube? (opcional)", default=False):
+        cookie_path = Path(Prompt.ask("Ruta al archivo cookies.txt de Netscape").strip()).expanduser()
+        if cookie_path.is_file():
+            settings["youtube_cookies_file"] = str(cookie_path.resolve())
+            console.print("[green]Archivo de cookies configurado.[/green]")
+        else:
+            settings["youtube_cookies_file"] = None
+            console.print("[yellow]No se encontró el archivo; las cookies quedan desactivadas.[/yellow]")
+    else:
+        settings["youtube_cookies_file"] = None
+    settings["ytdlp_auto_update_check"] = Confirm.ask("¿Comprobar nuevas versiones de yt-dlp automáticamente?", default=True)
+    settings["download_pause_min_seconds"] = int(Prompt.ask("Pausa mínima entre descargas (segundos)", default=str(settings.get("download_pause_min_seconds", 15))))
+    settings["download_pause_max_seconds"] = int(Prompt.ask("Pausa máxima entre descargas (segundos)", default=str(settings.get("download_pause_max_seconds", 45))))
 
 
 def main():
