@@ -5,11 +5,11 @@ Herramienta Python para descubrir publicaciones y organizar descargas de creador
 > La cobertura del historial depende de los extractores, del acceso público y de las restricciones de cada plataforma. No se garantiza el acceso a perfiles privados ni a todo el contenido histórico.
 
 ## Descubrimiento y descargas
-- Los canales de YouTube se consultan desde su pestaña de vídeos.
+- Los canales de YouTube se consultan desde las pestañas de vídeos y Shorts; ambas listas se combinan y deduplican.
 - El descubrimiento recorre todas las entradas y playlists anidadas que devuelva yt-dlp, no solo el primer elemento.
 - Las publicaciones se deduplican por plataforma, canal e identificador y se añaden a una cola persistente.
 - La cola procesa las descargas pendientes una a una y conserva los errores/reintentos. Si una descarga falla por un error normal, envía una advertencia a Discord indicando el motivo y el tiempo hasta el siguiente intento. Por defecto reintenta a los 5 y 15 minutos; desde el tercer fallo espera 30 minutos y aumenta la espera en tramos de 15 minutos hasta un máximo de 2 horas. Después sigue reintentando cada 2 horas. Los reintentos son ilimitados por defecto; se pueden limitar con download_retry_max_attempts.
-- Instagram usa el extractor de yt-dlp para publicaciones de vídeo e imagen cuando están disponibles en el perfil y son compatibles con la versión instalada. El soporte para carruseles depende de lo que exponga el extractor.
+- Instagram usa el extractor de yt-dlp para publicaciones de vídeo e imagen del perfil, incluidos Reels y publicaciones normales cuando están disponibles y son compatibles con la versión instalada. SocialVault elimina parámetros de seguimiento de la URL del perfil antes de consultar el extractor. El soporte para carruseles depende de lo que exponga el extractor.
 - Para cada publicación de Instagram descargada se guardan `descripcion.txt` y `pagina.html` junto al archivo multimedia. El HTML es una ficha local generada con los metadatos disponibles y un enlace a la publicación original; no es una copia literal del HTML privado servido por Instagram.
 - Instagram y TikTok pueden requerir autenticación legítima para determinados perfiles o publicaciones. No se eluden controles de acceso.
 - Si un extractor solo devuelve una publicación, revisa el log de SocialVault y la compatibilidad del extractor; el programa no puede descargar elementos que la plataforma no expone.
