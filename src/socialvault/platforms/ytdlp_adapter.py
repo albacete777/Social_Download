@@ -1,4 +1,5 @@
 import logging
+from collections import deque
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -129,9 +130,9 @@ class YtDlpAdapter(PlatformAdapter):
                 continue
 
             advertised_count = info.get("playlist_count")
-            pending = list(info.get("entries") or [info])
+            pending = deque(info.get("entries") or [info])
             while pending:
-                entry = pending.pop(0)
+                entry = pending.popleft()
                 if not isinstance(entry, dict):
                     continue
                 nested = entry.get("entries")
@@ -140,13 +141,14 @@ class YtDlpAdapter(PlatformAdapter):
                     continue
 
                 url = self._video_url(entry)
-                if not url or url in seen:
+                dedupe_key = str(entry.get("id") or url or "")
+                if not url or not dedupe_key or dedupe_key in seen:
                     continue
                 item = dict(entry)
                 item["webpage_url"] = url
                 item["url"] = url
                 item.setdefault("id", url)
-                seen.add(url)
+                seen.add(dedupe_key)
                 posts.append(item)
 
             self.logger.info(
