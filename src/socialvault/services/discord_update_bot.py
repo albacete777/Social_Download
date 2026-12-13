@@ -26,6 +26,19 @@ class YtDlpUpdateBot:
         self.view = UpdateNowView(self)
         self.client.event(self.on_ready)
 
+    async def _send_updates_webhook(self, message, everyone=False):
+        webhook = os.getenv("DISCORD_UPDATES_WEBHOOK_URL")
+        if not webhook:
+            return
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                await client.post(webhook, json={
+                    "content": message[:1900],
+                    "allowed_mentions": {"parse": ["everyone"] if everyone else []},
+                })
+        except Exception:
+            self.logger.exception("No se pudo enviar el aviso al webhook de actualizaciones.")
+
     async def latest_version(self):
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.get("https://pypi.org/pypi/yt-dlp/json")
@@ -72,6 +85,7 @@ class YtDlpUpdateBot:
                     f"**yt-dlp actualizado correctamente a {current}.** Reinicia SocialVault para cargar la nueva versión.",
                     ephemeral=True)
                 await interaction.channel.send(f"SocialVault: actualización completada. yt-dlp {current}.")
+                await self._send_updates_webhook(f"**SocialVault: actualización completada. yt-dlp {current}.**")
             else:
                 await interaction.followup.send(
                     f"**La actualización ha fallado** (código {process.returncode}).\n```\n{tail}\n```",
