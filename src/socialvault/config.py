@@ -8,7 +8,7 @@ DEFAULTS = {
     "quality": "best", "preferred_format": "mp4",
     "max_concurrent_downloads": 1, "download_pause_seconds": 2, "download_pause_min_seconds": 15, "download_pause_max_seconds": 45,
     "rate_limit_backoff_seconds": [300, 900, 1800, 7200],
-    "max_retries": 3, "download_retry_backoff_seconds": [300, 900, 1800], "download_profile_pictures": False,
+    "max_retries": 3, "download_retry_backoff_seconds": [300, 900], "download_profile_pictures": False,
     "discord_enabled": False, "discord_webhook_mode": "single", "log_level": "INFO",
     "youtube_cookies_file": None, "ytdlp_auto_update_check": True,
     "ytdlp_update_check_interval_seconds": 21600, "discord_update_bot_enabled": False,

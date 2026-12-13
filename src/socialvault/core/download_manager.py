@@ -194,7 +194,7 @@ class DownloadManager:
             task = self.session.get(QueueTask, task_id)
             post = self.session.get(Post, post_id)
             max_retries = int(self.settings.get("max_retries", 3))
-            retry_delays = self.settings.get("download_retry_backoff_seconds", [300, 900, 1800])
+            retry_delays = self.settings.get("download_retry_backoff_seconds", [300, 900])
             will_retry = task.attempts < max_retries
             delay = int(retry_delays[min(task.attempts - 1, len(retry_delays) - 1)]) if will_retry else 0
             retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay) if will_retry else None
@@ -223,12 +223,12 @@ class DownloadManager:
                 self.logger.error("%s Motivo: %s", warning, str(exc))
             if self.notifier:
                 notice = (
-                    f"**SocialVault — advertencia de descarga**\\n"
-                    f"Creador: {creator.name}\\n"
-                    f"Plataforma: {post.platform}\\n"
-                    f"Publicación: {post.title or post.original_id}\\n"
-                    f"Enlace: {post.url}\\n"
-                    f"Motivo: {str(exc)[:700]}\\n"
+                    f"**SocialVault — advertencia de descarga**\n"
+                    f"Creador: {creator.name}\n"
+                    f"Plataforma: {post.platform}\n"
+                    f"Publicación: {post.title or post.original_id}\n"
+                    f"Enlace: {post.url}\n"
+                    f"Motivo: {str(exc)[:700]}\n"
                 )
                 if will_retry:
                     notice += (
