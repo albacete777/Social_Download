@@ -46,7 +46,7 @@ class Monitor:
         adapter_class = ADAPTERS.get(channel.platform)
         if adapter_class is None:
             raise ValueError(f"Plataforma no admitida: {channel.platform}")
-        posts = adapter_class().list_posts(channel.url)
+        posts = adapter_class(self.settings).list_posts(channel.url)
         creator = channel.creator
         history = HistoryLogger(creator_directory(creator.name))
         queue = QueueManager(self.session)
