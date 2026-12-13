@@ -15,7 +15,7 @@ Herramienta Python para descubrir publicaciones y organizar descargas de creador
 ## Características
 - SQLite + SQLAlchemy, cola persistente y deduplicación.
 - Adaptadores por plataforma basados en yt-dlp.
-- Descargas con hash SHA-256, metadatos JSON e historial TXT por creador.
+- Descargas con el título real de cada publicación en el nombre del archivo (y su ID para evitar duplicados), manteniendo la extensión original.\n- Al iniciar, renombra automáticamente los archivos descargados anteriormente que aún tengan nombres basados solo en IDs, actualizando también la ruta SQLite y los metadatos JSON.\n- Descargas con hash SHA-256, metadatos JSON e historial TXT por creador.
 - Logs rotativos, backups SQLite, CLI Rich y configuración JSON.
 - El instalador solicita la carpeta de vídeos y puede configurar Discord.
 - Inicio automático opcional en Windows, macOS y Linux.

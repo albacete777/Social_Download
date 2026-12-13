@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 from socialvault.config import load_settings
 from socialvault.database.database import Database
-from socialvault.database.models import Creator, Channel
+from socialvault.database.models import Creator, Channel, Download, Post
 from socialvault.utils.logger import configure_logging
 from socialvault.utils.validators import validate_channel_url
 from socialvault.services.file_manager import creator_directory
@@ -20,6 +20,7 @@ from socialvault.core.queue_manager import QueueManager
 from socialvault.core.scheduler import Scheduler
 from socialvault.services.statistics import collect_stats
 from socialvault.services.backup import create_backup
+from socialvault.services.file_renamer import rename_download
 
 console = Console()
 
@@ -114,7 +115,7 @@ def main():
         session.close()
         return
 
-    # Recupera tareas interrumpidas por un apagado o reinicio inesperado.
+    # Migra nombres antiguos de descargas al título real de cada publicación.\n    migrated = 0\n    for record in session.scalars(select(Download).where(Download.path.is_not(None))):\n        post = session.get(Post, record.post_id)\n        if post and record.path:\n            new_path = rename_download(record.path, post.title, post.original_id)\n            if new_path and new_path != record.path:\n                record.path = new_path\n                migrated += 1\n    if migrated:\n        session.commit()\n        logger.info("Se actualizaron %s nombres de archivos antiguos.", migrated)\n\n    # Recupera tareas interrumpidas por un apagado o reinicio inesperado.
     QueueManager(session).recover()
 
     if args.download_history:

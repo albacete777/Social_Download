@@ -55,7 +55,7 @@ class DownloadManager:
             root = self.settings.get("download_dir", "downloads")
             destination = download_directory(root, creator.name, post.platform)
             result = YtDlpDownloader(self.settings).download(
-                post.url, destination, post.original_id
+                post.url, destination, post.original_id, title=post.title
             )
             metadata_path = Path(result["path"]).with_suffix(".json")
             write_metadata(

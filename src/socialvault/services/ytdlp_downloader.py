@@ -1,13 +1,11 @@
 from pathlib import Path
-try:
-    from yt_dlp import YoutubeDL
-except ImportError:  # permite importar el paquete y ejecutar pruebas sin instalar extras
-    class YoutubeDL:  # pragma: no cover - solo se usa si falta la dependencia real
-        def __init__(self, *args, **kwargs):
-            raise RuntimeError("yt-dlp no está instalado. Ejecuta: pip install -r requirements.txt")
+import logging
+
+from yt_dlp import YoutubeDL
+
 from ..utils.validators import safe_filename
 from ..utils.helpers import sha256_file
-import logging
+
 
 class YtDlpDownloader:
     def __init__(self, settings: dict, progress_callback=None):
@@ -23,36 +21,69 @@ class YtDlpDownloader:
             return "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
         return "bestvideo*+bestaudio/best"
 
-    def download(self, url: str, destination: str | Path, post_id: str) -> dict:
+    @staticmethod
+    def _named_path(destination: Path, title: str | None, post_id: str, extension: str) -> Path:
+        clean_title = safe_filename(title or post_id, max_length=150)
+        clean_id = safe_filename(post_id, max_length=50)
+        return destination / f"{clean_title} [{clean_id}].{extension.lstrip('.')}"
+
+    def download(self, url: str, destination: str | Path, post_id: str, title: str | None = None) -> dict:
         destination = Path(destination)
         destination.mkdir(parents=True, exist_ok=True)
+
         def hook(data):
             if self.progress_callback:
                 self.progress_callback(data)
+
         opts = {
             "format": self._format(),
-            "outtmpl": str(destination / f"{safe_filename(post_id)}.%(ext)s"),
-            "noplaylist": True, "continuedl": True, "overwrites": False,
+            # Nombre legible basado en el título, con ID para evitar colisiones.
+            "outtmpl": str(destination / "%(title).150B [%(id)s].%(ext)s"),
+            "noplaylist": True,
+            "continuedl": True,
+            "overwrites": False,
             "retries": int(self.settings.get("max_retries", 3)),
             "fragment_retries": int(self.settings.get("max_retries", 3)),
             "progress_hooks": [hook],
-            "quiet": True, "no_warnings": False,
+            "quiet": True,
+            "no_warnings": False,
             "merge_output_format": self.settings.get("preferred_format", "mp4"),
             "ffmpeg_location": self.settings.get("ffmpeg_location"),
         }
         opts.update(self.settings.get("ytdlp_options", {}))
         with YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
-            filename = Path(ydl.prepare_filename(info))
-            if not filename.exists():
-                candidates = list(destination.glob(f"{safe_filename(post_id)}.*"))
-                candidates = [p for p in candidates if p.suffix not in {".part", ".ytdl"}]
-                if not candidates:
-                    raise RuntimeError("yt-dlp terminó sin producir un archivo verificable.")
-                filename = candidates[0]
+            prepared = Path(ydl.prepare_filename(info))
+            candidates = [
+                p for p in destination.glob(f"*{safe_filename(post_id)}*")
+                if p.is_file() and p.suffix.lower() not in {".part", ".ytdl", ".json"}
+            ]
+            if prepared.exists() and prepared not in candidates:
+                candidates.insert(0, prepared)
+            if not candidates:
+                raise RuntimeError("yt-dlp terminó sin producir un archivo verificable.")
+            filename = candidates[0]
             if filename.stat().st_size <= 0:
                 raise RuntimeError("El archivo descargado está vacío.")
+
+            # Normaliza también nombres creados por versiones anteriores o por plantillas externas.
+            target = self._named_path(destination, title or info.get("title"), post_id, filename.suffix)
+            if filename != target:
+                if target.exists():
+                    if target.stat().st_size > 0:
+                        filename.unlink()
+                        filename = target
+                    else:
+                        target.unlink()
+                        filename.rename(target)
+                        filename = target
+                else:
+                    filename.rename(target)
+                    filename = target
+
             return {
-                "path": str(filename), "size_bytes": filename.stat().st_size,
-                "sha256": sha256_file(filename), "info": info,
+                "path": str(filename),
+                "size_bytes": filename.stat().st_size,
+                "sha256": sha256_file(filename),
+                "info": info,
             }
