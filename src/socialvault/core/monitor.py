@@ -41,6 +41,9 @@ class Monitor:
         history = HistoryLogger(creator_directory(creator.name))
         queue = QueueManager(self.session)
         added = 0
+        # Consulta en bloque para evitar una consulta SQL por cada publicación.
+        existing_ids = set(self.session.scalars(select(Post.original_id).where(
+            Post.platform == channel.platform, Post.channel_id == channel.id)))
 
         for item in posts:
             original_id = str(item.get("id") or item.get("url") or "")
@@ -65,6 +68,7 @@ class Monitor:
             self.session.add(post)
             self.session.flush()
             queue.enqueue(post)
+            existing_ids.add(original_id)
             history.log(
                 "DETECTION",
                 f"Nueva publicación detectada: {post.title or original_id}",

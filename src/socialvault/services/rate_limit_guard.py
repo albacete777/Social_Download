@@ -19,7 +19,7 @@ class RateLimitGuard:
             return {}
 
     def _write(self, data):
-        self.path.write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
+        self.path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
     def register(self):
         data = self._read()
@@ -32,7 +32,7 @@ class RateLimitGuard:
     def remaining(self):
         data = self._read()
         remaining = max(0, int(float(data.get("paused_until", 0)) - time.time()))
-        if remaining == 0 and data.get("failures"):
-            data.update({"failures": 0, "paused_until": 0})
-            self._write(data)
         return remaining
+
+    def reset(self):
+        self._write({"failures": 0, "paused_until": 0})

@@ -67,8 +67,9 @@ class DownloadManager:
             root = self.settings.get("download_dir", "downloads")
             destination = download_directory(root, creator.name, post.platform)
             result = YtDlpDownloader(self.settings).download(
-                post.url, destination, post.original_id, title=post.title
+                post.url, destination, post.original_id, title=post.title, platform=post.platform
             )
+            self.rate_guard.reset()
             info = result.get("info") or {}
             post.title = post.title or info.get("title")
             post.description = post.description or info.get("description")
