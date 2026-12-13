@@ -35,7 +35,7 @@ py setup.py
 
 En el asistente:
 1. Confirma la creación del entorno virtual `.venv`.
-2. Indica la carpeta donde quieres guardar los vídeos. Puede ser, por ejemplo, `D:\\SocialVault\\Videos`.
+2. Indica la carpeta donde quieres guardar los vídeos. Puede ser, por ejemplo, `D:\SocialVault\Videos`.
 3. Decide si quieres configurar el webhook de Discord.
 
 ### 3. Ejecutar
@@ -164,6 +164,31 @@ Para consultar el estado:
 .venv/bin/python main.py --status
 ```
 
+## Inicio automático (opcional)
+
+Después de instalar SocialVault, ejecuta una vez el script desde la carpeta raíz del repositorio:
+
+- **Windows (PowerShell):** ` .\.venv\Scripts\python.exe scripts/autostart.py`
+- **macOS:** `.venv/bin/python scripts/autostart.py`
+- **Linux:** `.venv/bin/python scripts/autostart.py`
+
+El script detecta el sistema y configura el inicio automático del usuario: carpeta Inicio de Windows, agente launchd en macOS o servicio systemd de usuario en Linux. En Windows y macOS se inicia al iniciar sesión; Linux también inicia con la sesión de usuario. Para que el servicio de Linux arranque desde el encendido aunque no haya inicio de sesión:
+
+```bash
+sudo loginctl enable-linger "$USER"
+```
+
+El programa debe tener acceso a Internet y el equipo debe estar encendido. No es posible descargar mientras el equipo está apagado. La base SQLite y la cola persistente conservan las tareas pendientes para que se procesen cuando SocialVault vuelva a ejecutarse. En macOS/Linux, el gestor de servicios vuelve a iniciar el proceso si se cierra inesperadamente.
+
+Para quitarlo:
+```bash
+.venv/bin/python scripts/autostart.py --remove
+```
+En Windows utiliza:
+```powershell
+.\.venv\Scripts\python.exe scripts/autostart.py --remove
+```
+
 ## Carpeta de descargas
 
 El instalador crea la carpeta indicada si no existe y comprueba que SocialVault tenga permiso de escritura. La ubicación se guarda en `config/settings.json`, en la clave `download_dir`. Para cambiarla más adelante, edita esa clave; las nuevas descargas usarán la nueva ubicación. Los archivos que ya se descargaron no se mueven automáticamente.
@@ -176,7 +201,7 @@ Las carpetas se organizan por creador, plataforma y tipo de contenido:
 
 ## Actualizar yt-dlp
 
-- Windows: `.\\.venv\\Scripts\\python.exe -m pip install --upgrade yt-dlp`
+- Windows: `.\.venv\Scripts\python.exe -m pip install --upgrade yt-dlp`
 - macOS/Linux: `.venv/bin/python -m pip install --upgrade yt-dlp`
 
 ## Solución de problemas
@@ -186,4 +211,3 @@ Las carpetas se organizan por creador, plataforma y tipo de contenido:
 - **No se reconoce `ffmpeg`:** comprueba que FFmpeg está en el PATH; cierra y vuelve a abrir la terminal.
 - **No se puede crear `.venv`:** comprueba permisos de escritura en la carpeta del proyecto y que Python incluya el módulo venv.
 - **No se puede escribir en la carpeta de vídeos:** elige una ubicación donde tu usuario tenga permisos de escritura.
-

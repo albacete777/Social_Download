@@ -11,6 +11,7 @@ Herramienta Python para descubrir publicaciones y organizar descargas de creador
 - Historial TXT por creador, metadatos JSON, logs rotativos y backups SQLite.
 - CLI Rich, configuración JSON y webhook Discord opcional.
 - El instalador pregunta dónde guardar los vídeos, comprueba que la carpeta sea escribible y guarda la ruta.
+- Inicio automático opcional al iniciar sesión en Windows, macOS o Linux, con reinicio del proceso si falla en macOS/Linux.
 
 ## Requisitos
 - Python 3.11 o superior.
@@ -89,6 +90,48 @@ Las rutas para ejecutar el programa después de instalarlo son:
 - Windows: `.venv\\Scripts\\python.exe main.py`
 - macOS/Linux: `.venv/bin/python main.py`
 
+## Inicio automático (opcional)
+Si quieres que SocialVault se ejecute sin abrirlo manualmente cada vez que enciendas el dispositivo, ejecuta **una sola vez** el script desde la carpeta raíz del proyecto, después de completar la instalación:
+
+**Windows (PowerShell):**
+```powershell
+.\.venv\Scripts\python.exe scripts/autostart.py
+```
+
+**macOS:**
+```bash
+.venv/bin/python scripts/autostart.py
+```
+
+**Linux:**
+```bash
+.venv/bin/python scripts/autostart.py
+```
+
+El script detecta el sistema operativo e instala el mecanismo nativo correspondiente:
+- Windows: acceso de inicio en la carpeta de programas de inicio del usuario.
+- macOS: agente de usuario de launchd.
+- Linux: servicio systemd de usuario, habilitado para iniciarse con la sesión.
+
+A partir de entonces, SocialVault arrancará automáticamente cuando inicies sesión en el equipo. En macOS y Linux el servicio también vuelve a arrancar si el proceso termina inesperadamente. En Linux, si quieres que se inicie al arrancar el equipo **incluso antes de iniciar sesión**, puedes habilitar la persistencia de la sesión de usuario con:
+```bash
+sudo loginctl enable-linger "$USER"
+```
+
+**Importante:** el equipo debe estar encendido y, en Windows/macOS, el usuario debe iniciar sesión. El programa no puede monitorizar ni descargar mientras el dispositivo está apagado o sin conexión. La base SQLite y la cola persistente conservan el trabajo pendiente; cuando SocialVault vuelva a arrancar, continuará procesando esa cola. El monitor volverá a detectar publicaciones en su siguiente comprobación programada.
+
+Para desactivar el inicio automático, ejecuta:
+
+Windows:
+```powershell
+.\.venv\Scripts\python.exe scripts/autostart.py --remove
+```
+
+macOS/Linux:
+```bash
+.venv/bin/python scripts/autostart.py --remove
+```
+
 ## Uso
 Sustituye el comando de Python según tu sistema operativo (Windows: `.venv\\Scripts\\python.exe`; macOS/Linux: `.venv/bin/python`):
 ```bash
@@ -130,6 +173,7 @@ La importación por lotes está prevista en el parser de la siguiente iteración
 - `config/`: configuración.
 - `logs/`: actividad y errores.
 - `backups/`: backups SQLite.
+- `scripts/autostart.py`: instala o elimina el inicio automático del usuario.
 - `tests/`: pruebas automáticas.
 
 ## yt-dlp
