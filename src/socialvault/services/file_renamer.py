@@ -70,46 +70,63 @@ def _move_one_media(source: Path, folder: Path, title: str, post_id: str) -> Pat
     return target
 
 
+def _folder_matches_post(folder: Path, clean_id: str) -> bool:
+    if not folder.is_dir():
+        return False
+    if folder.name.endswith(f"[{clean_id}]"):
+        return True
+    # Legacy folders did not always include the ID in their directory name.
+    # Only treat one as a publication folder when its contents identify this post.
+    try:
+        for item in folder.iterdir():
+            if item.is_file() and clean_id in item.name:
+                return True
+            if item.is_file() and item.suffix.lower() == ".json":
+                try:
+                    payload = json.loads(item.read_text(encoding="utf-8"))
+                    if str(payload.get("id", "")) == clean_id:
+                        return True
+                except (OSError, ValueError, TypeError):
+                    pass
+    except OSError:
+        return False
+    return False
+
+
 def rename_download(path: str | Path | None, title: str | None, post_id: str) -> str | None:
-    """Normaliza una publicación y reúne todos sus medios desde carpetas antiguas."""
+    """Normaliza una publicación y recupera medios incluso si la ruta principal quedó obsoleta."""
     if not path:
         return path
     source = Path(path)
-    if not source.is_file() or source.suffix.lower() in MEDIA_EXCLUDED:
-        return str(source) if source.exists() else path
+    if source.exists() and (not source.is_file() or source.suffix.lower() in MEDIA_EXCLUDED):
+        return str(source)
 
     normalized_title = normalize_title(title) or post_id
     folder_name = publication_folder(normalized_title, post_id)
     clean_id = safe_filename(post_id, max_length=50)
     current_parent = source.parent
 
-    # Las carpetas de publicación se identifican por el ID. Aunque la base de
-    # datos ya apunte a la carpeta nueva, puede quedar una carpeta hermana
-    # antigua con otros vídeos/imágenes que la migración previa no trasladó.
-    if current_parent.name.endswith(f"[{clean_id}]"):
-        root = current_parent.parent
-    else:
-        root = current_parent
+    # Si el registro apunta a un archivo que ya no existe, aun podemos recuperar
+    # la carpeta si sus nombres o sidecars confirman que pertenece a esta publicación.
+    parent_is_post_folder = _folder_matches_post(current_parent, clean_id)
+    root = current_parent.parent if parent_is_post_folder else current_parent
     folder = root / folder_name
     folder.mkdir(parents=True, exist_ok=True)
 
     old_folders = [
         candidate for candidate in root.iterdir()
         if candidate.is_dir()
-        and candidate.name.endswith(f"[{clean_id}]")
         and candidate != folder
+        and _folder_matches_post(candidate, clean_id)
     ]
-    source_is_in_publication_folder = current_parent.name.endswith(f"[{clean_id}]")
 
     entries: list[Path] = []
-    if source_is_in_publication_folder:
+    if parent_is_post_folder:
         entries.extend(list(current_parent.iterdir()))
-    else:
+    elif source.is_file():
         entries.append(source)
     for old_folder in old_folders:
         entries.extend(list(old_folder.iterdir()))
-    # Incluye el contenido de destino para corregir nombres de medios secundarios
-    # que ya se hubieran trasladado en una ejecución anterior.
     entries.extend(list(folder.iterdir()))
 
     migrated_source = None
@@ -133,16 +150,9 @@ def rename_download(path: str | Path | None, title: str | None, post_id: str) ->
         if entry == source:
             migrated_source = target
 
-    # Elimina únicamente carpetas antiguas que hayan quedado vacías.
-    for old_folder in old_folders:
+    for old_folder in set(old_folders + ([current_parent] if parent_is_post_folder else [])):
         try:
             old_folder.rmdir()
-        except OSError:
-            # Conserva cualquier archivo parcial/auxiliar no migrado.
-            pass
-    if source_is_in_publication_folder and current_parent != folder:
-        try:
-            current_parent.rmdir()
         except OSError:
             pass
 
@@ -151,9 +161,12 @@ def rename_download(path: str | Path | None, title: str | None, post_id: str) ->
     expected = folder / publication_filename(normalized_title, post_id, source.suffix)
     if expected.exists():
         return str(expected)
-    # Si el archivo principal se renombró previamente con sufijo por colisión,
-    # devuelve la ruta de ese archivo en el destino.
-    for candidate in folder.glob(f"{Path(publication_filename(normalized_title, post_id, source.suffix)).stem}*{source.suffix}"):
-        if candidate.is_file():
-            return str(candidate)
+    # Si el archivo principal desapareció, apunta a cualquier medio recuperado
+    # de la publicación para que SQLite deje de conservar una ruta obsoleta.
+    recovered = sorted(
+        p for p in folder.iterdir()
+        if p.is_file() and p.suffix.lower() not in MEDIA_EXCLUDED
+    )
+    if recovered:
+        return str(recovered[0])
     return str(source) if source.exists() else path
