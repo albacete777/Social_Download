@@ -10,6 +10,8 @@ DEFAULTS = {
     "require_download_mount": False,
     "download_mountpoint": None,
     "minimum_free_space_gb": 1.0,
+    "backup_interval_hours": 24,
+    "backup_retention_days": 14,
     "web_enabled": True,
     "web_host": "127.0.0.1",
     "web_port": 8765,
