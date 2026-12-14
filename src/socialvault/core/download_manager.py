@@ -131,6 +131,7 @@ class DownloadManager:
         history.log("DOWNLOAD", f"Iniciando descarga: {post.title or post.original_id}",
                     f"Plataforma: {post.platform} | Tipo: {post.content_type or 'pendiente de clasificar'} | ID: {post.original_id} | URL: {post.url}")
 
+        destination = None
         try:
             mount_error = storage_mount_error(root, self.settings)
             if mount_error:
@@ -225,6 +226,8 @@ class DownloadManager:
             will_retry = max_attempts == 0 or task.attempts < max_attempts
             delay = _retry_delay_seconds(task.attempts) if will_retry else 0
             retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay) if will_retry else None
+            if not will_retry and destination is not None:
+                YtDlpDownloader.cleanup_staging(destination, post.original_id, self.settings)
             task.status, task.next_retry_at, task.error = ("RETRY_WAIT" if will_retry else "FAILED"), retry_at, str(exc)
             post.status = "RETRY_WAIT" if will_retry else "FAILED"
             self.session.commit()
