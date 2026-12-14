@@ -181,6 +181,18 @@ class YtDlpDownloader:
             )
             if not is_multi_media and len(candidates) > 1:
                 candidates = [max(candidates, key=lambda path: path.stat().st_size)]
+            elif is_multi_media and isinstance(entries, (list, tuple)):
+                entry_ids = [
+                    str(entry.get("id")) for entry in entries
+                    if isinstance(entry, dict) and entry.get("id")
+                ]
+                if entry_ids:
+                    def playlist_order(path):
+                        for index, entry_id in enumerate(entry_ids):
+                            if entry_id in path.name:
+                                return index
+                        return len(entry_ids)
+                    candidates.sort(key=playlist_order)
 
             final_title = normalize_title((info or {}).get("title") or title) or post_id
             publication_dir = self._publication_folder(base_destination, final_title, post_id)
