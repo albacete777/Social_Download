@@ -261,7 +261,7 @@ class DiscordControlBot:
                     .join(QueueTask, QueueTask.post_id == Post.id)
                     .join(Channel, Channel.id == Post.channel_id)
                     .join(Creator, Creator.id == Channel.creator_id)
-                    .where(QueueTask.status.in_(["QUEUED", "DOWNLOADING", "RETRY_WAIT"]))
+                    .where(QueueTask.status.in_(["QUEUED", "DOWNLOADING", "RETRY_WAIT", "PAUSED"]))
                     .order_by(QueueTask.id).limit(100)
                 ).all()
             view = QueuePagesView(records)
@@ -300,7 +300,7 @@ class DiscordControlBot:
                     .join(QueueTask, QueueTask.post_id == Post.id)
                     .join(Channel, Channel.id == Post.channel_id)
                     .join(Creator, Creator.id == Channel.creator_id)
-                    .where(QueueTask.status.in_(["FAILED", "RETRY_WAIT"]))
+                    .where(QueueTask.status.in_(["FAILED", "RETRY_WAIT", "PAUSED"]))
                     .order_by(QueueTask.id.desc()).limit(10)
                 ).all()
                 lines = []
