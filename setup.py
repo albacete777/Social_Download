@@ -52,6 +52,29 @@ def choose_download_directory(settings):
             continue
 
         settings["download_dir"] = str(destination)
+        settings["require_download_mount"] = False
+        settings["download_mountpoint"] = None
+        if os.name == "posix" and any(
+            str(destination).startswith(prefix) for prefix in ("/media/", "/mnt/", "/run/media/")
+        ):
+            settings["require_download_mount"] = True
+            mountpoint = None
+            boundary = next(
+                Path(prefix.rstrip("/")) for prefix in ("/media/", "/mnt/", "/run/media/")
+                if str(destination).startswith(prefix)
+            )
+            for candidate in (destination, *destination.parents):
+                if candidate == boundary.parent:
+                    break
+                if os.path.ismount(candidate):
+                    mountpoint = candidate
+                    break
+            settings["download_mountpoint"] = str(mountpoint or destination.parent)
+            if mountpoint is None:
+                console.print(
+                    "[yellow]No se detectó el montaje ahora. SocialVault comprobará que "
+                    "el disco esté montado antes de iniciar descargas.[/yellow]"
+                )
         console.print(f"[green]Los vídeos se guardarán en: {destination}[/green]")
         return
 
