@@ -259,6 +259,13 @@ document.addEventListener("keydown",event=>{
 $("player").addEventListener("click",event=>{if(event.target===$("player"))$("player").style.display="none"});
 async function loadServerLibrary(){
  try{
+  const healthResponse=await fetch("/api/health");
+  if(healthResponse.ok){
+   const health=await healthResponse.json();
+   if(health.storage_mounted===false){
+    items=[];$("libraryInfo").textContent=health.storage_error||"El disco externo no está montado; la biblioteca está temporalmente protegida.";render();return;
+   }
+  }
   const response=await fetch("/api/library");if(!response.ok)return;
   const data=await response.json();if(!Array.isArray(data.items))return;
   items=data.items;$("libraryInfo").textContent=items.length+" publicaciones · biblioteca del servidor";render();
