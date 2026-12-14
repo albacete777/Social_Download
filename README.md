@@ -45,21 +45,21 @@ Reglas:
 ## Motor de descargas
 
 - SQLite y SQLAlchemy con cola persistente.
-- Deduplicación por plataforma, canal e ID de publicación.
+- Deduplicación por plataforma, creador e ID de publicación.
 - Clasificación explícita de YouTube Shorts, Instagram Reels/publicaciones y vídeos de TikTok.
 - Metadatos JSON por archivo, ficha local de Instagram y miniaturas.
 - SHA-256 y comprobación de archivos finales.
 - Reintentos progresivos para fallos recuperables.
 - Pausa segura ante límites explícitos como HTTP 429; no rota IP ni fuerza reintentos.
 - Comprobación del disco externo, espacio libre y límite de almacenamiento antes de iniciar una descarga.
-- Si el disco externo configurado no está montado, la cola se pausa para evitar escribir accidentalmente en la tarjeta SD.
+- Si el disco externo configurado no está montado o la ruta de biblioteca no está dentro de ese montaje, la cola se pausa para evitar escribir accidentalmente en la tarjeta SD.
 
 ## Biblioteca web
 
 La biblioteca tiene dos modos:
 
 1. **HTML portátil:** abre `SocialVault-Library.html` en un navegador y pulsa **Elegir carpeta**. Selecciona la raíz de la biblioteca (o una carpeta de creador). El navegador lee los archivos seleccionados localmente; no hace falta subirlos a un servidor ni copiar los vídeos.
-2. **Biblioteca de la Raspberry Pi:** SocialVault sirve la misma interfaz en `http://127.0.0.1:8765` y escanea automáticamente `download_dir`. La reproducción admite peticiones HTTP por rangos para poder avanzar por los vídeos.
+2. **Biblioteca de la Raspberry Pi:** SocialVault sirve la misma interfaz en `http://127.0.0.1:8765` y escanea automáticamente `download_dir`. La reproducción admite peticiones HTTP por rangos para poder avanzar por los vídeos. La biblioteca combina archivos descargados con estados de cola de SQLite, permite buscar globalmente, filtrar por fecha/estado, guardar favoritos y navegar por un feed vertical de TikTok con autoplay opcional.
 
 El HTML portátil funciona con las carpetas que selecciones en el dispositivo donde lo abras. Para ver desde otro lugar los archivos conectados físicamente a la Raspberry Pi, utiliza el servidor mediante una VPN privada o un proxy HTTPS con autenticación. Si configuras `web_host=0.0.0.0`, el instalador exige un token en `.env`; no expongas el puerto directamente a Internet.
 
@@ -82,7 +82,7 @@ Las acciones del sistema se confirman y quedan pendientes hasta que termine la d
 - Copias programadas de SQLite y de la configuración no secreta (`settings.json` y `channels.txt`). El archivo `.env`, cookies y tokens no se incluyen en las copias.
 - Retención configurable de copias de seguridad.
 - Diagnóstico por CLI: `python main.py --diagnostics`.
-- El HTML y la API web no permiten borrar los archivos originales.
+- El HTML y la API web no permiten borrar los archivos originales. La biblioteca web solo lee archivos; los estados de cola proceden de SQLite.
 
 ## Instalación
 
