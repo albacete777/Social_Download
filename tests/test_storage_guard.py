@@ -71,3 +71,18 @@ def test_storage_guard_blocks_library_path_outside_mounted_disk(tmp_path, monkey
     assert result.allowed is False
     assert "fuera del disco montado" in result.reason
     assert not outside.exists()
+
+
+def test_storage_guard_rejects_filesystem_root_as_usb_mountpoint(tmp_path, monkeypatch):
+    from socialvault.services import storage_guard
+
+    monkeypatch.setattr(storage_guard.os.path, "ismount", lambda path: True)
+    guard = StorageGuard({
+        "require_download_mount": True,
+        "download_mountpoint": "/",
+        "minimum_free_space_gb": 0,
+    })
+    result = guard.check(tmp_path / "library", force=True)
+    assert result.allowed is False
+    assert "demasiado amplio" in result.reason
+    assert not (tmp_path / "library").exists()
