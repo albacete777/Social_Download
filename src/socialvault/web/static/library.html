@@ -71,7 +71,8 @@ body.mode-tiktok .thumb{aspect-ratio:9/14}
       <div class="muted" id="playerMeta"></div>
       <p id="playerDescription"></p>
       <a id="originalLink" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Abrir publicación original ↗</a>
-      <div class="media-list" id="mediaList"></div>\n      <div class="player-nav"><button id="prevItem">← Anterior</button><button id="nextItem">Siguiente →</button></div>
+      <div class="media-list" id="mediaList"></div>
+      <div class="player-nav"><button id="prevItem">← Anterior</button><button id="nextItem">Siguiente →</button></div>
     </div>
   </div>
 </div>
@@ -111,7 +112,8 @@ function render(){
   .filter(item=>activeType==="all"||item.content_type===activeType)
   .filter(item=>activeCreator==="all"||item.creator===activeCreator)
   .filter(item=>!q||[item.title,item.creator,item.description,item.id].join(" ").toLocaleLowerCase().includes(q));
- visibleItems=filtered;\n $("count").textContent=filtered.length+" publicaciones";
+ visibleItems=filtered;
+ $("count").textContent=filtered.length+" publicaciones";
  const creators=[...new Set(items.filter(i=>i.platform===activePlatform).map(i=>i.creator))].sort();
  $("creatorFilters").replaceChildren();
  const all=document.createElement("button");all.textContent="Todos los creadores";all.classList.toggle("active",activeCreator==="all");all.onclick=()=>{activeCreator="all";render()};$("creatorFilters").append(all);
