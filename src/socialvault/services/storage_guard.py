@@ -53,7 +53,11 @@ class StorageGuard:
 
         library = Path(root).expanduser()
         mountpoint = self.settings.get("download_mountpoint")
-        if self.settings.get("require_download_mount") and mountpoint:
+        if self.settings.get("require_download_mount"):
+            if not mountpoint:
+                result = StorageCheck(False, True, "No se ha configurado el punto de montaje del disco de descargas.", 0, 0, None)
+                self._cached, self._checked_at = result, now
+                return result
             if not os.path.ismount(Path(mountpoint).expanduser()):
                 result = StorageCheck(
                     False, True,
