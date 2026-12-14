@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from sqlalchemy import text
+
+from .storage_guard import StorageGuard
+
+
+def collect_health(settings: dict, session=None) -> list[dict]:
+    checks = []
+
+    root = Path(settings.get("download_dir", "downloads")).expanduser()
+    require_mount = bool(settings.get("require_download_mount"))
+    mountpoint = settings.get("download_mountpoint")
+    mount_ok = not require_mount or bool(mountpoint and __import__("os").path.ismount(mountpoint))
+    checks.append({
+        "name": "Disco de descargas",
+        "ok": mount_ok,
+        "detail": str(mountpoint or root) if mount_ok else f"No está montado: {mountpoint or 'sin configurar'}",
+    })
+
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        probe = root / ".socialvault-write-test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        checks.append({"name": "Permisos de biblioteca", "ok": True, "detail": str(root)})
+    except OSError as exc:
+        checks.append({"name": "Permisos de biblioteca", "ok": False, "detail": str(exc)})
+
+    storage = StorageGuard(settings).check(root, force=True)
+    checks.append({
+        "name": "Almacenamiento",
+        "ok": storage.allowed,
+        "detail": storage.reason or (
+            f"{storage.used_bytes / 1024**3:.2f} GB usados; "
+            f"{storage.free_bytes / 1024**3:.2f} GB libres"
+        ),
+    })
+
+    ffmpeg_path = settings.get("ffmpeg_location") or shutil.which("ffmpeg")
+    checks.append({
+        "name": "FFmpeg",
+        "ok": bool(ffmpeg_path),
+        "detail": str(ffmpeg_path or "No encontrado; necesario para combinar ciertos formatos y generar miniaturas de vídeo."),
+    })
+
+    try:
+        import yt_dlp
+        version = getattr(yt_dlp.version, "__version__", "instalado")
+        checks.append({"name": "yt-dlp", "ok": True, "detail": str(version)})
+    except Exception as exc:
+        checks.append({"name": "yt-dlp", "ok": False, "detail": str(exc)})
+
+    if session is not None:
+        try:
+            session.execute(text("SELECT 1"))
+            checks.append({"name": "Base de datos", "ok": True, "detail": "SQLite responde correctamente."})
+        except Exception as exc:
+            checks.append({"name": "Base de datos", "ok": False, "detail": str(exc)})
+
+    if settings.get("discord_control_bot_enabled"):
+        checks.append({
+            "name": "Bot Discord",
+            "ok": bool(__import__("os").getenv("DISCORD_BOT_TOKEN")),
+            "detail": "Token disponible." if __import__("os").getenv("DISCORD_BOT_TOKEN") else "Falta DISCORD_BOT_TOKEN en .env.",
+        })
+
+    if settings.get("web_enabled", True):
+        remote = settings.get("web_host", "127.0.0.1") not in {"127.0.0.1", "localhost", "::1"}
+        token_ok = bool(__import__("os").getenv("SOCIALVAULT_WEB_TOKEN"))
+        checks.append({
+            "name": "Biblioteca web",
+            "ok": not remote or token_ok,
+            "detail": "Configuración válida." if not remote or token_ok else "Acceso remoto sin token; el servidor no se iniciará.",
+        })
+
+    return checks
