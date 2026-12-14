@@ -62,7 +62,9 @@ def _move_one_media(source: Path, folder: Path, title: str, post_id: str) -> Pat
 
     if old_metadata.exists() and old_metadata != new_metadata:
         if new_metadata.exists():
-            old_metadata.unlink()
+            # Conserva ambos sidecars si colisionan; nunca descarta metadatos antiguos.
+            preserved = _unique_target(folder, old_metadata.name, old_metadata)
+            old_metadata.rename(preserved)
         else:
             old_metadata.rename(new_metadata)
 
