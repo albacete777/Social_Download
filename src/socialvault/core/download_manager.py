@@ -1,7 +1,8 @@
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
-from ..database.models import QueueTask, Post, Download\nfrom ..services.runtime_state import get_runtime_value
+from ..database.models import QueueTask, Post, Download
+from ..services.runtime_state import get_runtime_value
 from ..services.ytdlp_downloader import YtDlpDownloader, DownloadRateLimitError
 from ..services.history_logger import HistoryLogger
 from ..services.file_manager import creator_directory, download_directory
@@ -42,6 +43,8 @@ class DownloadManager:
         self.rate_guard = RateLimitGuard(backoff=settings.get("rate_limit_backoff_seconds"))
 
     def process_one(self):
+        if get_runtime_value(self.session, "queue_mode", "running") != "running":
+            return False
         if self.rate_guard.remaining():
             return False
         now = datetime.now(timezone.utc)

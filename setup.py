@@ -210,6 +210,7 @@ def main():
 
     choose_download_directory(settings)
     configure_discord(settings)
+    configure_control_bot(settings)
     configure_advanced_settings(settings)
     save_settings(settings)
 

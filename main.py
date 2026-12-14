@@ -14,7 +14,9 @@ from socialvault.utils.validators import validate_channel_url
 from socialvault.services.file_manager import creator_directory
 from socialvault.services.history_logger import HistoryLogger
 from socialvault.services.discord import DiscordNotifier
-from socialvault.services.discord_update_bot import YtDlpUpdateBot\nfrom socialvault.services.discord_control_bot import DiscordControlBot\nfrom socialvault.services.runtime_state import consume_system_action
+from socialvault.services.discord_update_bot import YtDlpUpdateBot
+from socialvault.services.discord_control_bot import DiscordControlBot
+from socialvault.services.runtime_state import consume_system_action
 from socialvault.core.monitor import Monitor
 from socialvault.core.download_manager import DownloadManager
 from socialvault.core.queue_manager import QueueManager
@@ -149,6 +151,10 @@ def main():
                                     settings.get("ytdlp_update_check_interval_seconds", 21600),
                                     operation_lock=operation_lock, update_hour=settings.get("ytdlp_update_hour", 3))
         update_bot.start()
+    control_bot = None
+    if settings.get("discord_control_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN"):
+        control_bot = DiscordControlBot(os.getenv("DISCORD_BOT_TOKEN"), db.Session, settings)
+        control_bot.start()
     stopping = False
 
     def stop(*_):
@@ -162,6 +168,32 @@ def main():
         while not stopping:
             with operation_lock:
                 processed = downloader.process_one()
+            with db.Session() as operation_session:
+                system_action = consume_system_action(operation_session)
+            if system_action in {"pause_10m", "restart", "update"}:
+                logger.warning("Operación de sistema solicitada: %s", system_action)
+                scheduler.shutdown()
+                if update_bot:
+                    update_bot.close()
+                if control_bot:
+                    control_bot.close()
+                session.close()
+                if system_action == "pause_10m":
+                    time.sleep(600)
+                elif system_action == "update":
+                    import subprocess
+                    update_result = subprocess.run(
+                        [sys.executable, "scripts/updater.py"],
+                        cwd=Path(__file__).parent,
+                    )
+                    if update_result.returncode != 0:
+                        logger.error("La actualización falló; se reiniciará la versión anterior.")
+                        notifier.send(
+                            "**SocialVault — actualización fallida**\n"
+                            "Se ha restaurado la versión anterior. Revisa los logs.",
+                            category="alerts",
+                        )
+                os.execv(sys.executable, [sys.executable, *sys.argv])
             low = int(settings.get("download_pause_min_seconds", settings["download_pause_seconds"]))
             high = int(settings.get("download_pause_max_seconds", settings["download_pause_seconds"]))
             time.sleep(random.uniform(low, high) if processed else 2)
@@ -169,6 +201,8 @@ def main():
         scheduler.shutdown()
         if update_bot:
             update_bot.close()
+        if control_bot:
+            control_bot.close()
         session.close()
 
 
