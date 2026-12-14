@@ -81,3 +81,14 @@ class ApplicationSetting(Base):
     __tablename__ = "application_settings"
     key: Mapped[str] = mapped_column(String(120), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[str] = mapped_column(String(64), default="system")
+    actor_name: Mapped[str] = mapped_column(String(160), default="system")
+    action: Mapped[str] = mapped_column(String(100), index=True)
+    result: Mapped[str] = mapped_column(String(40))
+    details: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
