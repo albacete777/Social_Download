@@ -7,6 +7,30 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def storage_mount_error(root: str | Path, settings: dict) -> str | None:
+    """Return a reason when the configured library is not safely inside its mounted disk."""
+    if not settings.get("require_download_mount"):
+        return None
+    configured = settings.get("download_mountpoint")
+    if not configured:
+        return "No se ha configurado el punto de montaje del disco de descargas."
+    try:
+        mountpoint = Path(configured).expanduser().resolve()
+        library = Path(root).expanduser().resolve()
+        if not os.path.ismount(mountpoint):
+            return f"El almacenamiento externo no está montado: {mountpoint}"
+        try:
+            library.relative_to(mountpoint)
+        except ValueError:
+            return (
+                f"La biblioteca configurada ({library}) está fuera del disco montado "
+                f"({mountpoint}); se bloquea la escritura por seguridad."
+            )
+    except OSError as exc:
+        return f"No se puede verificar el punto de montaje: {exc}"
+    return None
+
+
 @dataclass(frozen=True)
 class StorageCheck:
     allowed: bool
@@ -52,20 +76,11 @@ class StorageGuard:
             return self._cached
 
         library = Path(root).expanduser()
-        mountpoint = self.settings.get("download_mountpoint")
-        if self.settings.get("require_download_mount"):
-            if not mountpoint:
-                result = StorageCheck(False, True, "No se ha configurado el punto de montaje del disco de descargas.", 0, 0, None)
-                self._cached, self._checked_at = result, now
-                return result
-            if not os.path.ismount(Path(mountpoint).expanduser()):
-                result = StorageCheck(
-                    False, True,
-                    f"El almacenamiento externo no está montado: {mountpoint}",
-                    0, 0, None,
-                )
-                self._cached, self._checked_at = result, now
-                return result
+        mount_error = storage_mount_error(library, self.settings)
+        if mount_error:
+            result = StorageCheck(False, True, mount_error, 0, 0, None)
+            self._cached, self._checked_at = result, now
+            return result
 
         try:
             library.mkdir(parents=True, exist_ok=True)
