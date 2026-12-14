@@ -293,12 +293,17 @@ def main():
                     if update_result.returncode != 0:
                         audit_system_action(system_request, "failed", "La actualización falló; se restauró el commit anterior.")
                         logger.error("La actualización falló; se reiniciará la versión anterior.")
-                    else:
-                        audit_system_action(system_request, "completed", "Actualización y pruebas completadas.")
                         notifier.send(
                             "**SocialVault — actualización fallida**\n"
                             "Se ha restaurado la versión anterior. Revisa los logs.",
                             category="alerts",
+                        )
+                    else:
+                        audit_system_action(system_request, "completed", "Actualización y pruebas completadas.")
+                        notifier.send(
+                            "**SocialVault — actualización completada**\n"
+                            "La nueva versión superó las pruebas y se reiniciará el servicio.",
+                            category="updates",
                         )
                 os.execv(sys.executable, [sys.executable, *sys.argv])
             low = int(settings.get("download_pause_min_seconds", settings["download_pause_seconds"]))
