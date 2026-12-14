@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hmac
 import mimetypes
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -50,7 +51,7 @@ def create_app(
     root = Path(download_root).expanduser().resolve()
 
     def storage_available() -> bool:
-        return not require_mount or bool(mountpoint and __import__("os").path.ismount(mountpoint))
+        return not require_mount or bool(mountpoint and os.path.ismount(mountpoint))
     app = FastAPI(title="SocialVault Library", docs_url=None, redoc_url=None)
 
     @app.middleware("http")
