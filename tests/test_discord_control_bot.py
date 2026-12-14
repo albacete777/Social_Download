@@ -79,3 +79,25 @@ def test_discord_control_buttons_are_disabled_after_timeout(tmp_path):
     assert all(button.disabled for button in view.children)
     assert interaction.message.payload["view"] is view
     assert bot.tree.get_command("actividad") is not None
+
+
+def test_discord_queue_button_persists_mode_and_audit_actor(tmp_path):
+    from socialvault.database.models import AuditLog, ApplicationSetting
+
+    db = Database(f"sqlite:///{tmp_path/'discord-audit.sqlite3'}")
+    db.initialize()
+    bot = DiscordControlBot("not-a-real-token", db.Session, {"discord_admin_user_ids": ["123"]})
+    command = bot.tree.get_command("control")
+    interaction = FakeInteraction()
+    asyncio.run(command.callback(interaction))
+    view = interaction.response.payload["view"]
+    asyncio.run(view._apply(interaction, "paused", "pausada"))
+
+    with db.Session() as session:
+        mode = session.get(ApplicationSetting, "queue_mode")
+        audit = session.query(AuditLog).one()
+        assert mode.value == "paused"
+        assert audit.actor_id == "123"
+        assert audit.actor_name == "Admin"
+        assert audit.action == "queue:paused"
+        assert audit.result == "applied"
