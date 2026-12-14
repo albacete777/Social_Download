@@ -111,7 +111,8 @@ class DownloadManager:
 
         try:
             root = self.settings.get("download_dir", "downloads")
-            destination = download_directory(root, creator.name, post.platform)
+            content_type = "shorts" if post.platform == "youtube" and "/shorts/" in str(post.url or "") else "videos"
+            destination = download_directory(root, creator.name, post.platform, content_type=content_type)
             result = YtDlpDownloader(self.settings).download(
                 post.url, destination, post.original_id, title=post.title, platform=post.platform
             )
