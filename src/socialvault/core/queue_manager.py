@@ -23,7 +23,11 @@ class QueueManager:
         ))
         for task in interrupted:
             task.status = "QUEUED"
-            task.error = task.error or "Descarga interrumpida por el cierre del servicio; se reintentará."
+            task.next_retry_at = None
+            previous_error = task.error
+            task.error = "Descarga interrumpida por el cierre del servicio; se reintentará."
+            if previous_error:
+                task.error += f" Error anterior: {previous_error[:300]}"
             post = self.session.get(Post, task.post_id)
             if post is not None and post.status == "DOWNLOADING":
                 post.status = "QUEUED"
