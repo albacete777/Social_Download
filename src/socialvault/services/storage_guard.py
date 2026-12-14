@@ -17,6 +17,8 @@ def storage_mount_error(root: str | Path, settings: dict) -> str | None:
     try:
         mountpoint = Path(configured).expanduser().resolve()
         library = Path(root).expanduser().resolve()
+        if mountpoint in {Path("/"), Path("/media"), Path("/mnt"), Path("/run/media")}:
+            return f"El punto de montaje configurado es demasiado amplio y no es seguro: {mountpoint}"
         if not os.path.ismount(mountpoint):
             return f"El almacenamiento externo no está montado: {mountpoint}"
         try:
