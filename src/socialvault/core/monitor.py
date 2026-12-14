@@ -94,12 +94,17 @@ class Monitor:
             self.session.flush()
             queue.enqueue(post)
             existing_ids.add(original_id)
-            history.log("DETECTION", f"Nueva publicación detectada: {post.title or original_id}",
-                        f"Plataforma: {channel.platform} | Tipo: {content_type} | ID: {original_id} | URL: {post.url}")
+            history_events.append((
+                "DETECTION",
+                f"Nueva publicación detectada: {post.title or original_id}",
+                f"Plataforma: {channel.platform} | Tipo: {content_type} | ID: {original_id} | URL: {post.url}",
+            ))
             added += 1
 
         channel.last_checked_at = datetime.now(timezone.utc)
         self.session.commit()
+        for category, message, details in history_events:
+            history.log(category, message, details)
         history.log("MONITOR", f"Comprobación completada: {channel.url}",
                     f"Publicaciones devueltas por yt-dlp: {len(posts)} | Nuevas en cola: {added}")
         self.logger.info("%s (%s): yt-dlp devolvió %s publicaciones; %s nuevas.", creator.name, channel.platform, len(posts), added)
