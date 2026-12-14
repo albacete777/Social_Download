@@ -118,7 +118,8 @@ def migrate_download_library(session, configured_root: str | Path, logger=None) 
             if not normalized.is_file():
                 skipped += 1
                 continue
-            destination = download_directory(root, creator.name, post.platform)
+            content_type = "shorts" if post.platform == "youtube" and "/shorts/" in str(post.url or "") else "videos"
+            destination = download_directory(root, creator.name, post.platform, content_type=content_type)
             target_folder = destination / normalized.parent.name
             if normalized.parent.resolve() != destination.resolve():
                 if normalized.parent.resolve() != target_folder.resolve():
