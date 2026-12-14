@@ -23,7 +23,13 @@ main{padding:25px clamp(16px,3vw,42px);min-width:0}.hero{display:flex;align-item
 #folderInput{display:none}.pill{font-size:11px;border:1px solid var(--line);padding:3px 8px;border-radius:999px;color:var(--muted)}
 body.mode-tiktok .grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 body.mode-instagram .thumb{aspect-ratio:1/1}
-body.mode-tiktok .thumb{aspect-ratio:9/14}
+body.mode-tiktok .thumb{aspect-ratio:9/16;max-height:72vh}
+.tiktok-feed{display:flex;flex-direction:column;align-items:center;gap:22px}
+.tiktok-card{width:min(100%,560px);display:grid;grid-template-columns:minmax(0,1fr) 170px}
+.tiktok-card .thumb{min-height:320px;background:#050608}
+.tiktok-card .thumb video{object-fit:contain}
+.tiktok-card .card-info{display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
+@media(max-width:560px){.tiktok-card{grid-template-columns:minmax(0,1fr) 112px}.tiktok-card .thumb{min-height:260px}.tiktok-card .card-info{padding:9px 8px}.tiktok-card .meta{font-size:10px}}
 @media(max-width:760px){header{flex-wrap:wrap;padding:12px}.brand{font-size:17px}.search{order:3;max-width:none;flex-basis:100%}.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.nav{flex-direction:row;overflow:auto}.aside-title{display:none}main{padding:18px 13px}.hero{align-items:start;flex-direction:column}.player-box{grid-template-columns:1fr}.player-info{padding:15px}.player-media video{max-height:55vh}}
 </style>
 </head>
@@ -80,7 +86,7 @@ body.mode-tiktok .thumb{aspect-ratio:9/14}
 const VIDEO_EXT=new Set([".mp4",".m4v",".mov",".mkv",".webm",".avi"]);
 const IMAGE_EXT=new Set([".jpg",".jpeg",".png",".webp",".gif"]);
 function readFavorites(){try{return new Set(JSON.parse(localStorage.getItem("socialvault-favorites")||"[]"))}catch(_){return new Set()}}
-let items=[],visibleItems=[],activePlatform="youtube",activeType="all",activeCreator="all",objectUrls=[],currentIndex=-1,favorites=readFavorites(),favoritesOnly=false;
+let items=[],visibleItems=[],activePlatform="youtube",activeType="all",activeCreator="all",objectUrls=[],currentIndex=-1,favorites=readFavorites(),favoritesOnly=false,autoplayEnabled=false,feedObserver=null;
 function favoriteKey(item){return [item.platform,item.creator,item.id||item.folder||item.title].join("|")}
 function isFavorite(item){return favorites.has(favoriteKey(item))}
 function toggleFavorite(item){
@@ -107,7 +113,7 @@ function makeCard(item){
  const thumb=document.createElement("div");thumb.className="thumb";
  const first=item.media?.[0];
  if(item.thumbnail_url){const img=document.createElement("img");img.src=item.thumbnail_url;img.loading="lazy";thumb.append(img)}
- else if(first){const node=first.kind==="image"?document.createElement("img"):document.createElement("video");node.src=first.url;node.muted=true;node.preload="metadata";thumb.append(node)}
+ else if(first){const node=first.kind==="image"?document.createElement("img"):document.createElement("video");node.src=first.url;node.muted=true;node.preload="metadata";if(activePlatform==="tiktok"&&node.tagName==="VIDEO"){node.controls=true;node.playsInline=true;node.loop=autoplayEnabled;node.addEventListener("click",event=>event.stopPropagation())}thumb.append(node)}
  else thumb.textContent="Sin vista previa";
  const info=document.createElement("div");info.className="card-info";
  const title=document.createElement("div");title.className="card-title";title.textContent=item.title||"Sin título";
@@ -128,11 +134,17 @@ function render(){
  const creators=[...new Set(items.filter(i=>i.platform===activePlatform).map(i=>i.creator))].sort();
  $("creatorFilters").replaceChildren();
  const favoriteFilter=document.createElement("button");favoriteFilter.textContent="☆ Favoritos";favoriteFilter.classList.toggle("active",favoritesOnly);favoriteFilter.onclick=()=>{favoritesOnly=!favoritesOnly;render()};$("creatorFilters").append(favoriteFilter);
+ if(activePlatform==="tiktok"){const autoplay=document.createElement("button");autoplay.textContent="Reproducción automática: "+(autoplayEnabled?"Sí":"No");autoplay.classList.toggle("active",autoplayEnabled);autoplay.disabled=!("IntersectionObserver" in window);autoplay.onclick=()=>{autoplayEnabled=!autoplayEnabled;render()};$("creatorFilters").append(autoplay)}
  const all=document.createElement("button");all.textContent="Todos los creadores";all.classList.toggle("active",activeCreator==="all");all.onclick=()=>{activeCreator="all";render()};$("creatorFilters").append(all);
  creators.forEach(name=>{const b=document.createElement("button");b.textContent=name;b.classList.toggle("active",activeCreator===name);b.onclick=()=>{activeCreator=name;render()};$("creatorFilters").append(b)});
  const content=$("content");content.replaceChildren();
- if(!filtered.length){const empty=document.createElement("div");empty.className="empty";const heading=items.length?"No hay resultados":"Tu biblioteca está vacía";const message=items.length?"Cambia los filtros o quita el filtro de favoritos.":"Elige la carpeta raíz que contiene las carpetas de los creadores para cargarla aquí.";empty.innerHTML="<h2>"+heading+"</h2><p>"+message+"</p><button id='emptyChoose'>Elegir carpeta</button>";content.append(empty);$("emptyChoose").onclick=chooseFolder;return}
- const grid=document.createElement("div");grid.className="grid";filtered.forEach(item=>grid.append(makeCard(item)));content.append(grid);
+ if(!filtered.length){if(feedObserver){feedObserver.disconnect();feedObserver=null}const empty=document.createElement("div");empty.className="empty";const heading=items.length?"No hay resultados":"Tu biblioteca está vacía";const message=items.length?"Cambia los filtros o quita el filtro de favoritos.":"Elige la carpeta raíz que contiene las carpetas de los creadores para cargarla aquí.";empty.innerHTML="<h2>"+heading+"</h2><p>"+message+"</p><button id='emptyChoose'>Elegir carpeta</button>";content.append(empty);$("emptyChoose").onclick=chooseFolder;return}
+ const grid=document.createElement("div");grid.className=activePlatform==="tiktok"?"tiktok-feed":"grid";filtered.forEach(item=>{const card=makeCard(item);if(activePlatform==="tiktok")card.classList.add("tiktok-card");grid.append(card)});content.append(grid);
+ if(feedObserver){feedObserver.disconnect();feedObserver=null}
+ if(activePlatform==="tiktok"&&autoplayEnabled&&"IntersectionObserver" in window){
+  feedObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target;if(entry.isIntersecting&&entry.intersectionRatio>=0.6)video.play().catch(()=>{});else video.pause()}),{threshold:[0,0.6]});
+  grid.querySelectorAll("video").forEach(video=>feedObserver.observe(video));
+ }
 }
 function openItem(item){
  currentIndex=visibleItems.indexOf(item);
@@ -214,7 +226,14 @@ $("prevItem").onclick=()=>moveItem(-1);
 $("nextItem").onclick=()=>moveItem(1);
 $("closePlayer").onclick=()=>$("player").style.display="none";
 document.addEventListener("keydown",event=>{
- if($("player").style.display!=="flex")return;
+ if($("player").style.display!=="flex"){
+  if(activePlatform==="tiktok"&&(event.key==="ArrowDown"||event.key==="ArrowUp")&&event.target!==$("search")){
+   const cards=[...document.querySelectorAll(".tiktok-card")];if(!cards.length)return;event.preventDefault();
+   const center=window.innerHeight/2;let index=cards.findIndex(card=>{const rect=card.getBoundingClientRect();return rect.top<=center&&rect.bottom>=center});
+   if(index<0)index=0;const next=Math.max(0,Math.min(cards.length-1,index+(event.key==="ArrowDown"?1:-1)));cards[next].scrollIntoView({behavior:"smooth",block:"center"});
+  }
+  return;
+ }
  if(event.key==="Escape")$("player").style.display="none";
  if(event.key==="ArrowRight"||event.key==="ArrowDown")moveItem(1);
  if(event.key==="ArrowLeft"||event.key==="ArrowUp")moveItem(-1);
