@@ -89,6 +89,7 @@ function readFavorites(){try{return new Set(JSON.parse(localStorage.getItem("soc
 let items=[],visibleItems=[],activePlatform="youtube",activeType="all",activeCreator="all",objectUrls=[],currentIndex=-1,favorites=readFavorites(),favoritesOnly=false,autoplayEnabled=false,feedObserver=null,dateRange="all",statusFilter="all";
 function favoriteKey(item){return [item.platform,item.creator,item.id||item.folder||item.title].join("|")}
 function isFavorite(item){return favorites.has(favoriteKey(item))}
+function statusLabel(status){return ({DOWNLOADED:"Descargado",DONE:"Descargado",QUEUED:"En cola",DOWNLOADING:"Descargando",RETRY_WAIT:"Reintentando",FAILED:"Fallido",PAUSED:"Pausado"})[status]||"Descargado"}
 function toggleFavorite(item){
  const key=favoriteKey(item);
  if(favorites.has(key))favorites.delete(key);else favorites.add(key);
@@ -114,10 +115,10 @@ function makeCard(item){
  const first=item.media?.[0];
  if(item.thumbnail_url){const img=document.createElement("img");img.src=item.thumbnail_url;img.loading="lazy";thumb.append(img)}
  else if(first){const node=first.kind==="image"?document.createElement("img"):document.createElement("video");node.src=first.url;node.muted=true;node.preload="metadata";if(activePlatform==="tiktok"&&node.tagName==="VIDEO"){node.controls=true;node.playsInline=true;node.loop=autoplayEnabled;node.addEventListener("click",event=>event.stopPropagation())}thumb.append(node)}
- else thumb.textContent="Sin vista previa";
+ else thumb.textContent=statusLabel(item.status);
  const info=document.createElement("div");info.className="card-info";
  const title=document.createElement("div");title.className="card-title";title.textContent=item.title||"Sin título";
- const meta=document.createElement("div");meta.className="meta";meta.textContent=item.creator+" · "+item.platform+" · "+item.content_type+" · "+(item.media?.length||0)+" archivo(s) · Descargado";
+ const meta=document.createElement("div");meta.className="meta";meta.textContent=item.creator+" · "+item.platform+" · "+item.content_type+" · "+(item.media?.length||0)+" archivo(s) · "+statusLabel(item.status);
  const favorite=document.createElement("button");favorite.className="favorite-btn";favorite.textContent=isFavorite(item)?"★":"☆";favorite.title=isFavorite(item)?"Quitar de favoritos":"Añadir a favoritos";favorite.onclick=event=>{event.stopPropagation();toggleFavorite(item)};
  info.append(title,meta,favorite);card.append(thumb,info);card.onclick=()=>openItem(item);return card;
 }
@@ -140,15 +141,15 @@ function render(){
   .filter(item=>activeType==="all"||item.content_type===activeType)
   .filter(item=>activeCreator==="all"||item.creator===activeCreator)
   .filter(item=>!favoritesOnly||isFavorite(item))
-  .filter(item=>statusFilter==="all"||item.status==="DOWNLOADED"||!item.status)
+  .filter(item=>statusFilter==="all"||(statusFilter==="downloaded"?["DOWNLOADED","DONE"].includes(item.status||"DOWNLOADED"):item.status===statusFilter))
   .filter(dateMatches)
-  .filter(item=>!q||[item.title,item.creator,item.description,item.id,item.platform,item.content_type,item.original_url].join(" ").toLocaleLowerCase().includes(q));
+  .filter(item=>!q||[item.title,item.creator,item.description,item.id,item.platform,item.content_type,item.original_url,item.error].join(" ").toLocaleLowerCase().includes(q));
  visibleItems=filtered;
  $("count").textContent=filtered.length+" publicaciones";
  const creators=[...new Set(items.filter(i=>q||i.platform===activePlatform).map(i=>i.creator))].sort();
  $("creatorFilters").replaceChildren();
  const dateSelect=document.createElement("select");dateSelect.setAttribute("aria-label","Filtrar por fecha");dateSelect.innerHTML="<option value='all'>Cualquier fecha</option><option value='7'>Últimos 7 días</option><option value='30'>Últimos 30 días</option><option value='365'>Último año</option><option value='older'>Más de un año</option>";dateSelect.value=dateRange;dateSelect.onchange=()=>{dateRange=dateSelect.value;render()};$("creatorFilters").append(dateSelect);
- const statusSelect=document.createElement("select");statusSelect.setAttribute("aria-label","Filtrar por estado");statusSelect.innerHTML="<option value='all'>Todos los estados</option><option value='downloaded'>Descargados</option>";statusSelect.value=statusFilter;statusSelect.onchange=()=>{statusFilter=statusSelect.value;render()};$("creatorFilters").append(statusSelect);
+ const statusSelect=document.createElement("select");statusSelect.setAttribute("aria-label","Filtrar por estado");statusSelect.innerHTML="<option value='all'>Todos los estados</option><option value='downloaded'>Descargados</option><option value='QUEUED'>En cola</option><option value='DOWNLOADING'>Descargando</option><option value='RETRY_WAIT'>Reintentando</option><option value='FAILED'>Fallidos</option><option value='PAUSED'>Pausados</option>";statusSelect.value=statusFilter;statusSelect.onchange=()=>{statusFilter=statusSelect.value;render()};$("creatorFilters").append(statusSelect);
  const favoriteFilter=document.createElement("button");favoriteFilter.textContent="☆ Favoritos";favoriteFilter.classList.toggle("active",favoritesOnly);favoriteFilter.onclick=()=>{favoritesOnly=!favoritesOnly;render()};$("creatorFilters").append(favoriteFilter);
  if(activePlatform==="tiktok"){const autoplay=document.createElement("button");autoplay.textContent="Reproducción automática: "+(autoplayEnabled?"Sí":"No");autoplay.classList.toggle("active",autoplayEnabled);autoplay.disabled=!("IntersectionObserver" in window);autoplay.onclick=()=>{autoplayEnabled=!autoplayEnabled;render()};$("creatorFilters").append(autoplay)}
  const all=document.createElement("button");all.textContent="Todos los creadores";all.classList.toggle("active",activeCreator==="all");all.onclick=()=>{activeCreator="all";render()};$("creatorFilters").append(all);
@@ -173,6 +174,7 @@ function openItem(item){
   const button=document.createElement("button");button.textContent="Archivo "+(index+1);button.onclick=()=>showMedia(m);list.append(button);
   if(index===0)showMedia(m);
  });
+ if(!item.media?.length){const notice=document.createElement("p");notice.className="muted";notice.textContent=item.error||"Esta publicación todavía no tiene archivos descargados.";media.append(notice)}
  $("player").style.display="flex";
 }
 function showMedia(m){
