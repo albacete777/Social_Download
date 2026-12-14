@@ -188,11 +188,68 @@ class DiscordControlBot:
                 "FAILED": "Fallidos", "RETRY_WAIT": "Reintentando", "PAUSED": "En espera",
             }
             table = ["Estado              Cantidad", "-----------------------------"]
-            for key in ("QUEUED", "DOWNLOADING", "DONE", "RETRY_WAIT", "FAILED", "PAUSED"):
-                table.append(f"{labels[key]:<20}{counts.get(key, 0):>6}")
+            for key in ("QUEUED", "DOWNLOADING", "DONE", "RETRY_WAIT", "FAILED", "PAUSED", "SKIPPED", "OMITTED"):
+                table.append(f"{labels.get(key, key.title()):<20}{counts.get(key, 0):>6}")
             description = f"Cola: **{mode}**\n\n" + chr(96) * 3 + "text\n" + "\n".join(table) + "\n" + chr(96) * 3
             embed = discord.Embed(title="SocialVault · Estado", description=description)
             await interaction.response.send_message(embed=embed, ephemeral=True)
+
+        class QueuePagesView(discord.ui.View):
+            PAGE_SIZE = 10
+
+            def __init__(self, rows):
+                super().__init__(timeout=180)
+                self.rows = rows
+                self.page = 0
+                self.message = None
+                self._refresh_buttons()
+
+            @property
+            def page_count(self):
+                return max(1, (len(self.rows) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
+
+            def _refresh_buttons(self):
+                self.previous.disabled = self.page <= 0
+                self.next.disabled = self.page >= self.page_count - 1
+
+            def make_embed(self):
+                start = self.page * self.PAGE_SIZE
+                page_rows = self.rows[start:start + self.PAGE_SIZE]
+                lines = []
+                for index, (post, task, _channel, creator) in enumerate(page_rows, start=start + 1):
+                    title = (post.title or post.original_id).replace(chr(96), "'").replace("\\n", " ").replace("\\r", " ")[:65]
+                    creator_name = creator.name.replace("\\n", " ").replace("\\r", " ")[:35]
+                    lines.append(f"**#{index:03}** {title}\n{creator_name} · {post.platform} · {task.status}")
+                content = "\\n\\n".join(lines) if lines else "No hay publicaciones pendientes."
+                embed = discord.Embed(
+                    title="SocialVault · Próximas descargas",
+                    description=content,
+                    color=discord.Color.blurple(),
+                )
+                embed.set_footer(text=f"Página {self.page + 1}/{self.page_count} · {len(self.rows)} publicaciones")
+                return embed
+
+            async def _change_page(self, interaction, delta):
+                self.page = min(max(0, self.page + delta), self.page_count - 1)
+                self._refresh_buttons()
+                await interaction.response.edit_message(embed=self.make_embed(), view=self)
+
+            @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, emoji="◀️")
+            async def previous(self, interaction, button):
+                await self._change_page(interaction, -1)
+
+            @discord.ui.button(label="Siguiente", style=discord.ButtonStyle.secondary, emoji="▶️")
+            async def next(self, interaction, button):
+                await self._change_page(interaction, 1)
+
+            async def on_timeout(self):
+                for child in self.children:
+                    child.disabled = True
+                if self.message:
+                    try:
+                        await self.message.edit(view=self)
+                    except discord.HTTPException:
+                        pass
 
         @self.tree.command(name="cola", description="Ver las próximas publicaciones pendientes")
         async def cola(interaction: discord.Interaction):
@@ -205,17 +262,16 @@ class DiscordControlBot:
                     .join(Channel, Channel.id == Post.channel_id)
                     .join(Creator, Creator.id == Channel.creator_id)
                     .where(QueueTask.status.in_(["QUEUED", "DOWNLOADING", "RETRY_WAIT"]))
-                    .order_by(QueueTask.id).limit(15)
+                    .order_by(QueueTask.id).limit(100)
                 ).all()
-                lines = []
-                for index, (post, task, channel, creator) in enumerate(records, start=1):
-                    title = (post.title or post.original_id).replace(chr(96), "'")[:75]
-                    lines.append(f"#{index:02} {title} · {creator.name} · {post.platform} · {task.status}")
-            content = "\n".join(lines) if lines else "No hay publicaciones pendientes."
+            view = QueuePagesView(records)
             await interaction.response.send_message(
-                embed=discord.Embed(title="SocialVault · Próximas descargas", description=content),
+                embed=view.make_embed(),
+                view=view if view.page_count > 1 else None,
                 ephemeral=True,
             )
+            if view.page_count > 1:
+                view.message = await interaction.original_response()
 
         @self.tree.command(name="salud", description="Comprobar el estado técnico de SocialVault")
         async def salud(interaction: discord.Interaction):
