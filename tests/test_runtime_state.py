@@ -48,3 +48,20 @@ def test_download_manager_does_not_start_when_queue_is_paused(tmp_path):
         session.commit()
         manager = DownloadManager(session, {}, Logger())
         assert manager.process_one() is False
+
+
+def test_system_action_keeps_requesting_discord_user(tmp_path):
+    from socialvault.services.runtime_state import consume_system_action_details
+
+    db = Database(f"sqlite:///{tmp_path/'audit-runtime.sqlite3'}")
+    db.initialize()
+    with db.Session() as session:
+        assert request_system_action(
+            session, "update", actor_id="123456", actor_name="Admin"
+        ) is True
+        details = consume_system_action_details(session)
+        assert details == {
+            "action": "update",
+            "actor_id": "123456",
+            "actor_name": "Admin",
+        }
