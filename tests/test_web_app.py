@@ -48,3 +48,12 @@ def test_standalone_html_matches_served_library():
     standalone = (root / "SocialVault-Library.html").read_text(encoding="utf-8")
     served = (root / "src/socialvault/web/static/library.html").read_text(encoding="utf-8")
     assert standalone == served
+
+def test_web_api_hides_library_when_external_disk_is_not_mounted(tmp_path):
+    _library(tmp_path)
+    missing_mount = tmp_path / "not-a-mount"
+    client = TestClient(create_app(tmp_path, require_mount=True, mountpoint=missing_mount))
+    health = client.get("/api/health").json()
+    assert health["storage_mounted"] is False
+    assert health["library_available"] is False
+    assert client.get("/api/library").json() == {"items": []}
