@@ -1,5 +1,6 @@
 from pathlib import Path
 import argparse, sys, time, signal, random, os, threading
+from collections import Counter
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
@@ -9,7 +10,7 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 from socialvault.config import load_settings
 from socialvault.database.database import Database
-from socialvault.database.models import Creator, Channel
+from socialvault.database.models import Creator, Channel, QueueTask
 from socialvault.utils.logger import configure_logging
 from socialvault.utils.validators import validate_channel_url
 from socialvault.services.file_manager import creator_directory
@@ -22,7 +23,6 @@ from socialvault.core.monitor import Monitor
 from socialvault.core.download_manager import DownloadManager
 from socialvault.core.queue_manager import QueueManager
 from socialvault.core.scheduler import Scheduler
-from socialvault.services.statistics import collect_stats, format_updates_report
 from socialvault.services.backup import create_backup, prune_backups
 from socialvault.services.health import collect_health
 from socialvault.web.app import create_app
@@ -113,12 +113,16 @@ def main():
         return
 
     if args.status:
-        stats = collect_stats(session)
-        table = Table(title="SocialVault — estado de la cola")
+        counts = Counter(session.scalars(select(QueueTask.status)))
+        labels = {
+            "QUEUED": "En cola", "DOWNLOADING": "Descargando", "DONE": "Descargados",
+            "RETRY_WAIT": "Reintentando", "FAILED": "Fallidos", "PAUSED": "Pausados",
+        }
+        table = Table(title="SocialVault — estado operativo de la cola")
         table.add_column("Estado")
         table.add_column("Cantidad", justify="right")
-        for key, value in stats.items():
-            table.add_row(key, str(value))
+        for key in ("QUEUED", "DOWNLOADING", "DONE", "RETRY_WAIT", "FAILED", "PAUSED"):
+            table.add_row(labels[key], str(counts.get(key, 0)))
         console.print(table)
         session.close()
         return
@@ -151,11 +155,6 @@ def main():
 
     console.print(Panel("SocialVault iniciado. Ctrl+C para detener.", title="SocialVault"))
 
-    def send_hourly_updates_report():
-        with db.Session() as report_session:
-            report = format_updates_report(collect_stats(report_session))
-        notifier.send(report, category="updates")
-
     def scheduled_backup():
         try:
             target = create_backup(db)
@@ -168,7 +167,6 @@ def main():
     scheduler = Scheduler(
         run_monitor,
         settings["monitor_interval_seconds"],
-        updates_report=send_hourly_updates_report,
         backup_job=scheduled_backup,
         backup_interval_hours=settings.get("backup_interval_hours", 24),
     )
