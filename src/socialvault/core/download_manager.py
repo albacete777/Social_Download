@@ -2,7 +2,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from ..database.models import QueueTask, Post, Download
-from ..services.runtime_state import get_runtime_value
+from ..services.runtime_state import get_runtime_value, set_runtime_value
 from ..services.ytdlp_downloader import YtDlpDownloader, DownloadRateLimitError
 from ..services.history_logger import HistoryLogger
 from ..services.file_manager import creator_directory, download_directory
@@ -44,6 +44,7 @@ class DownloadManager:
         self.session, self.settings, self.logger, self.notifier = session, settings, logger, notifier
         self.rate_guard = RateLimitGuard(backoff=settings.get("rate_limit_backoff_seconds"))
         self.storage_guard = StorageGuard(settings)
+        self._storage_warning_active = False
 
     def process_one(self):
         if get_runtime_value(self.session, "queue_mode", "running") != "running":
@@ -103,6 +104,16 @@ class DownloadManager:
                 "Almacenamiento cercano al límite: %.2f GB usados.",
                 storage.used_bytes / (1024 ** 3),
             )
+            if self.notifier and not self._storage_warning_active:
+                self.notifier.send(
+                    f"**SocialVault — almacenamiento cercano al límite**\n"
+                    f"Uso de biblioteca: {storage.used_bytes / (1024 ** 3):.2f} GB. "
+                    "Se pausarán las nuevas descargas al alcanzar el límite.",
+                    category="alerts",
+                )
+            self._storage_warning_active = True
+        else:
+            self._storage_warning_active = False
         if not storage.allowed:
             self.logger.error("Cola pausada por almacenamiento: %s", storage.reason)
             set_runtime_value(self.session, "queue_mode", "paused")
