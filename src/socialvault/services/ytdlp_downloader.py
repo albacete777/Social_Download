@@ -96,6 +96,28 @@ class YtDlpDownloader:
                     pass
             number += 1
 
+    @staticmethod
+    def _staging_directory(destination: Path, post_id: str) -> Path:
+        import hashlib
+        identity = hashlib.sha256(str(post_id).encode("utf-8")).hexdigest()[:20]
+        return destination / f".socialvault-staging-{identity}"
+
+    @classmethod
+    def cleanup_staging(cls, destination: str | Path, post_id: str, settings: dict | None = None) -> bool:
+        folder = Path(destination).expanduser()
+        if settings:
+            reason = storage_mount_error(folder, settings)
+            if reason:
+                return False
+        staging = cls._staging_directory(folder, post_id)
+        if not staging.exists():
+            return True
+        try:
+            shutil.rmtree(staging)
+            return True
+        except OSError:
+            return False
+
     def download(
         self,
         url: str,
@@ -113,6 +135,31 @@ class YtDlpDownloader:
 
         assert_storage_available()
         base_destination.mkdir(parents=True, exist_ok=True)
+        staging = self._staging_directory(base_destination, post_id)
+        staging.mkdir(parents=True, exist_ok=True)
+
+        # Recover files that were fully downloaded and moved into the publication
+        # staging subfolder just before an earlier process interruption.
+        pending_publication = staging / "publication"
+        if pending_publication.is_dir():
+            for pending_file in list(pending_publication.iterdir()):
+                if not pending_file.is_file():
+                    continue
+                recovered = staging / pending_file.name
+                if recovered.exists():
+                    try:
+                        if sha256_file(recovered) == sha256_file(pending_file):
+                            pending_file.unlink()
+                            continue
+                    except OSError:
+                        pass
+                    stem, suffix = recovered.stem, recovered.suffix
+                    number = 2
+                    while recovered.exists():
+                        recovered = staging / f"{stem}.recovered-{number}{suffix}"
+                        number += 1
+                shutil.move(str(pending_file), str(recovered))
+            shutil.rmtree(pending_publication, ignore_errors=True)
 
         def hook(data):
             assert_storage_available()
@@ -124,139 +171,137 @@ class YtDlpDownloader:
             "instagram": "instagram_cookies_file",
         }.get(platform)
         cookie_file = self.settings.get(cookie_setting) if cookie_setting else None
+        opts = {
+            "format": self._format(),
+            "outtmpl": str(staging / "%(title).150B [%(id)s].%(ext)s"),
+            "noplaylist": True,
+            "continuedl": True,
+            "overwrites": False,
+            "retries": int(self.settings.get("max_retries", 3)),
+            "fragment_retries": int(self.settings.get("max_retries", 3)),
+            "progress_hooks": [hook],
+            "quiet": True,
+            "no_warnings": False,
+            "merge_output_format": self.settings.get("preferred_format", "mp4"),
+            "ffmpeg_location": self.settings.get("ffmpeg_location"),
+        }
+        if cookie_file:
+            cookie_path = Path(cookie_file).expanduser()
+            if not cookie_path.is_file():
+                raise FileNotFoundError(f"No existe el archivo de cookies configurado: {cookie_path}")
+            opts["cookiefile"] = str(cookie_path.resolve())
+        opts.update(self.settings.get("ytdlp_options", {}))
 
-        # All extractor output and the complete publication folder remain hidden
-        # in a private staging directory until every media file has been validated.
-        with tempfile.TemporaryDirectory(prefix=".socialvault-", dir=base_destination) as temp:
-            staging = Path(temp)
-            opts = {
-                "format": self._format(),
-                "outtmpl": str(staging / "%(title).150B [%(id)s].%(ext)s"),
-                "noplaylist": True,
-                "continuedl": True,
-                "overwrites": False,
-                "retries": int(self.settings.get("max_retries", 3)),
-                "fragment_retries": int(self.settings.get("max_retries", 3)),
-                "progress_hooks": [hook],
-                "quiet": True,
-                "no_warnings": False,
-                "merge_output_format": self.settings.get("preferred_format", "mp4"),
-                "ffmpeg_location": self.settings.get("ffmpeg_location"),
-            }
-            if cookie_file:
-                cookie_path = Path(cookie_file).expanduser()
-                if not cookie_path.is_file():
-                    raise FileNotFoundError(f"No existe el archivo de cookies configurado: {cookie_path}")
-                opts["cookiefile"] = str(cookie_path.resolve())
-            opts.update(self.settings.get("ytdlp_options", {}))
+        try:
+            with YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                prepared = Path(ydl.prepare_filename(info)) if info else None
+        except Exception as exc:
+            if _is_rate_limit_error(exc):
+                raise DownloadRateLimitError(
+                    "La plataforma ha aplicado un límite temporal (HTTP 429/throttling). "
+                    "SocialVault ha pausado esta tarea; no cambiará la IP ni intentará "
+                    "eludir el límite. Espera antes de reanudar las descargas."
+                ) from exc
+            # Keep the private staging directory so yt-dlp can resume .part files.
+            raise
 
-            try:
-                with YoutubeDL(opts) as ydl:
-                    info = ydl.extract_info(url, download=True)
-                    prepared = Path(ydl.prepare_filename(info)) if info else None
-            except Exception as exc:
-                if _is_rate_limit_error(exc):
-                    raise DownloadRateLimitError(
-                        "La plataforma ha aplicado un límite temporal (HTTP 429/throttling). "
-                        "SocialVault ha pausado esta tarea; no cambiará la IP ni intentará "
-                        "eludir el límite. Espera antes de reanudar las descargas."
-                    ) from exc
-                raise
+        assert_storage_available()
+        candidates = self._media_candidates(staging, post_id)
+        if prepared and prepared.is_file() and prepared.suffix.lower() in self.MEDIA_EXTENSIONS:
+            if prepared not in candidates and prepared.stat().st_size > 0:
+                candidates.insert(0, prepared)
+        if not candidates:
+            raise RuntimeError("yt-dlp terminó sin producir archivos multimedia verificables.")
 
-            assert_storage_available()
-            candidates = self._media_candidates(staging, post_id)
-            if prepared and prepared.is_file() and prepared.suffix.lower() in self.MEDIA_EXTENSIONS:
-                if prepared not in candidates and prepared.stat().st_size > 0:
-                    candidates.insert(0, prepared)
-            if not candidates:
-                raise RuntimeError("yt-dlp terminó sin producir archivos multimedia verificables.")
-
-            entries = info.get("entries") if isinstance(info, dict) else None
-            is_multi_media = bool(
-                isinstance(info, dict)
-                and (
-                    info.get("_type") in {"multi_video", "playlist"}
-                    or (isinstance(entries, (list, tuple)) and len(entries) > 1)
-                )
+        entries = info.get("entries") if isinstance(info, dict) else None
+        is_multi_media = bool(
+            isinstance(info, dict)
+            and (
+                info.get("_type") in {"multi_video", "playlist"}
+                or (isinstance(entries, (list, tuple)) and len(entries) > 1)
             )
-            if not is_multi_media and len(candidates) > 1:
-                candidates = [max(candidates, key=lambda path: path.stat().st_size)]
-            elif is_multi_media and isinstance(entries, (list, tuple)):
-                entry_ids = [
-                    str(entry.get("id")) for entry in entries
-                    if isinstance(entry, dict) and entry.get("id")
-                ]
-                if entry_ids:
-                    def playlist_order(path):
-                        for index, entry_id in enumerate(entry_ids):
-                            if entry_id in path.name:
-                                return index
-                        return len(entry_ids)
-                    candidates.sort(key=playlist_order)
+        )
+        if not is_multi_media and len(candidates) > 1:
+            candidates = [max(candidates, key=lambda path: path.stat().st_size)]
+        elif is_multi_media and isinstance(entries, (list, tuple)):
+            entry_ids = [
+                str(entry.get("id")) for entry in entries
+                if isinstance(entry, dict) and entry.get("id")
+            ]
+            if entry_ids:
+                def playlist_order(path):
+                    for index, entry_id in enumerate(entry_ids):
+                        if entry_id in path.name:
+                            return index
+                    return len(entry_ids)
+                candidates.sort(key=playlist_order)
 
-            final_title = normalize_title((info or {}).get("title") or title) or post_id
-            publication_dir = self._publication_folder(base_destination, final_title, post_id)
-            staged_publication = staging / "publication"
-            staged_publication.mkdir()
-            staged_files = []
+        final_title = normalize_title((info or {}).get("title") or title) or post_id
+        publication_dir = self._publication_folder(base_destination, final_title, post_id)
+        staged_publication = staging / "publication"
+        staged_publication.mkdir(exist_ok=True)
+        staged_files = []
 
-            for index, source in enumerate(candidates, start=1):
-                if not source.is_file() or source.stat().st_size <= 0:
-                    continue
-                staged_target = self._named_path(staged_publication, final_title, post_id, source.suffix)
-                if is_multi_media:
-                    staged_target = staged_target.with_name(
-                        f"{staged_target.stem} ({index:02d}){staged_target.suffix}"
-                    )
+        for index, source in enumerate(candidates, start=1):
+            if not source.is_file() or source.stat().st_size <= 0:
+                continue
+            staged_target = self._named_path(staged_publication, final_title, post_id, source.suffix)
+            if is_multi_media:
+                staged_target = staged_target.with_name(
+                    f"{staged_target.stem} ({index:02d}){staged_target.suffix}"
+                )
+            if source.resolve() != staged_target.resolve():
                 shutil.move(str(source), str(staged_target))
-                if not staged_target.is_file() or staged_target.stat().st_size <= 0:
-                    raise RuntimeError("Un archivo multimedia no superó la validación en staging.")
-                digest = sha256_file(staged_target)
-                if sha256_file(staged_target) != digest:
-                    raise RuntimeError("Falló la verificación SHA-256 de un archivo multimedia.")
-                staged_files.append((staged_target, digest, staged_target.stat().st_size))
+            if not staged_target.is_file() or staged_target.stat().st_size <= 0:
+                raise RuntimeError("Un archivo multimedia no superó la validación en staging.")
+            digest = sha256_file(staged_target)
+            if sha256_file(staged_target) != digest:
+                raise RuntimeError("Falló la verificación SHA-256 de un archivo multimedia.")
+            staged_files.append((staged_target, digest, staged_target.stat().st_size))
 
-            if not staged_files:
-                raise RuntimeError("No quedó ningún archivo multimedia final válido.")
+        if not staged_files:
+            raise RuntimeError("No quedó ningún archivo multimedia final válido.")
 
-            assert_storage_available()
-            final_files = []
-            if not publication_dir.exists():
-                # Atomic directory publication: the visible folder appears only
-                # after all media items have been staged and verified.
-                staged_publication.replace(publication_dir)
-                for staged_target, digest, size in staged_files:
-                    target = publication_dir / staged_target.name
-                    final_files.append({
-                        "path": str(target), "size_bytes": size, "sha256": digest,
-                    })
-            else:
-                if not publication_dir.is_dir():
-                    raise RuntimeError(f"La ruta de publicación existe y no es una carpeta: {publication_dir}")
-                # A retry may find a folder left by an earlier completed/partial
-                # attempt. Merge only after validation, without overwriting bytes.
-                for staged_target, digest, _size in staged_files:
-                    target, identical = self._collision_free_path(
-                        publication_dir, staged_target.name, digest
-                    )
-                    if identical:
-                        staged_target.unlink()
-                    else:
-                        shutil.move(str(staged_target), str(target))
-                    if not target.is_file() or sha256_file(target) != digest:
-                        raise RuntimeError("Un archivo publicado no superó la verificación SHA-256.")
-                    final_files.append({
-                        "path": str(target), "size_bytes": target.stat().st_size, "sha256": digest,
-                    })
+        assert_storage_available()
+        final_files = []
+        if not publication_dir.exists():
+            # Atomic directory publication: the visible folder appears only after
+            # all media items have been staged and verified.
+            staged_publication.replace(publication_dir)
+            for staged_target, digest, size in staged_files:
+                target = publication_dir / staged_target.name
+                final_files.append({
+                    "path": str(target), "size_bytes": size, "sha256": digest,
+                })
+        else:
+            if not publication_dir.is_dir():
+                raise RuntimeError(f"La ruta de publicación existe y no es una carpeta: {publication_dir}")
+            for staged_target, digest, _size in staged_files:
+                target, identical = self._collision_free_path(
+                    publication_dir, staged_target.name, digest
+                )
+                if identical:
+                    staged_target.unlink()
+                else:
+                    shutil.move(str(staged_target), str(target))
+                if not target.is_file() or sha256_file(target) != digest:
+                    raise RuntimeError("Un archivo publicado no superó la verificación SHA-256.")
+                final_files.append({
+                    "path": str(target), "size_bytes": target.stat().st_size, "sha256": digest,
+                })
 
-            if not final_files:
-                raise RuntimeError("No quedó ningún archivo multimedia final válido.")
+        if not final_files:
+            raise RuntimeError("No quedó ningún archivo multimedia final válido.")
 
-            primary = final_files[0]
-            return {
-                "path": primary["path"],
-                "size_bytes": primary["size_bytes"],
-                "sha256": primary["sha256"],
-                "files": final_files,
-                "info": info,
-            }
+        primary = final_files[0]
+        result = {
+            "path": primary["path"],
+            "size_bytes": primary["size_bytes"],
+            "sha256": primary["sha256"],
+            "files": final_files,
+            "info": info,
+        }
+        # The complete publication is now safely in its final folder.
+        shutil.rmtree(staging, ignore_errors=True)
+        return result
