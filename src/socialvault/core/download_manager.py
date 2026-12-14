@@ -7,7 +7,8 @@ from ..services.ytdlp_downloader import YtDlpDownloader, DownloadRateLimitError
 from ..services.history_logger import HistoryLogger
 from ..services.file_manager import creator_directory, download_directory
 from ..services.metadata import write_metadata
-from ..services.instagram_archive import save_instagram_archive\nfrom ..services.thumbnail_generator import generate_thumbnail
+from ..services.instagram_archive import save_instagram_archive
+from ..services.thumbnail_generator import generate_thumbnail
 from ..services.rate_limit_guard import RateLimitGuard
 from ..services.content_classifier import classify_content_type
 from ..utils.validators import normalize_title
