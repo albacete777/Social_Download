@@ -126,9 +126,30 @@ def main():
         console.print("Buscando publicaciones disponibles en los perfiles registrados...")
         run_monitor()
 
-    # Primera exploración inmediata. También consulta la pestaña Shorts para
-    # marcar URLs existentes antes de ejecutar la migración de la biblioteca.
-    run_monitor(force=True)
+    # Primera exploración inmediata con los intervalos normales.
+    run_monitor()
+
+    # Actualiza específicamente la clasificación de Shorts en canales YouTube,
+    # incluso si el intervalo normal de monitorización aún no ha vencido.
+    with operation_lock:
+        with db.Session() as shorts_session:
+            shorts_monitor = Monitor(shorts_session, logger, settings)
+            youtube_channels = list(shorts_session.scalars(
+                select(Channel).where(
+                    Channel.active.is_(True),
+                    Channel.platform == "youtube",
+                )
+            ))
+            for youtube_channel in youtube_channels:
+                try:
+                    shorts_monitor.check_channel(youtube_channel)
+                except Exception:
+                    logger.exception(
+                        "No se pudo actualizar la clasificación de Shorts de %s",
+                        youtube_channel.url,
+                    )
+                    shorts_session.rollback()
+
     migration = migrate_download_library(session, settings["download_dir"], logger)
     if any(migration.values()):
         logger.info(
