@@ -96,6 +96,7 @@ def scan_library(root: str | Path) -> list[dict]:
                         "description": metadata.get("description") or "",
                         "original_url": metadata.get("original_url") or metadata.get("webpage_url") or "",
                         "published_at": metadata.get("published_at") or metadata.get("upload_date") or "",
+                        "status": "DOWNLOADED",
                         "thumbnail_url": thumbnail,
                         "folder": publication_dir.relative_to(library_root).as_posix(),
                         "media": media,
