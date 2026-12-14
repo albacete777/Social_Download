@@ -58,7 +58,7 @@ Reglas:
 
 La biblioteca tiene dos modos:
 
-1. **HTML portátil:** abre `src/socialvault/web/static/library.html` en un navegador y pulsa **Elegir carpeta**. Selecciona la raíz de la biblioteca (o una carpeta de creador). El navegador lee los archivos seleccionados localmente; no hace falta subirlos a un servidor ni copiar los vídeos.
+1. **HTML portátil:** abre `SocialVault-Library.html` en un navegador y pulsa **Elegir carpeta**. Selecciona la raíz de la biblioteca (o una carpeta de creador). El navegador lee los archivos seleccionados localmente; no hace falta subirlos a un servidor ni copiar los vídeos.
 2. **Biblioteca de la Raspberry Pi:** SocialVault sirve la misma interfaz en `http://127.0.0.1:8765` y escanea automáticamente `download_dir`. La reproducción admite peticiones HTTP por rangos para poder avanzar por los vídeos.
 
 El HTML portátil funciona con las carpetas que selecciones en el dispositivo donde lo abras. Para ver desde otro lugar los archivos conectados físicamente a la Raspberry Pi, utiliza el servidor mediante una VPN privada o un proxy HTTPS con autenticación. Si configuras `web_host=0.0.0.0`, el instalador exige un token en `.env`; no expongas el puerto directamente a Internet.
