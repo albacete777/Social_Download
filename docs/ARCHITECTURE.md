@@ -9,7 +9,7 @@ SocialVault se divide en cuatro piezas que comparten la misma base de datos y el
 
 ## Identidad de publicaciones
 
-La identidad se basa en plataforma, canal e ID original. El título se usa para presentar y nombrar; no es la clave primaria. Cambiar el título no crea una publicación distinta.
+La identidad se basa en plataforma, creador e ID original. El título se usa para presentar y nombrar; no es la clave primaria. Cambiar el título no crea una publicación distinta.
 
 Post.content_type registra la clasificación:
 - YouTube: videos o shorts.
@@ -18,7 +18,7 @@ Post.content_type registra la clasificación:
 
 ## Descarga segura
 
-yt-dlp descarga dentro de un directorio temporal privado bajo la carpeta de contenido. SocialVault valida los archivos, calcula SHA-256 y los mueve a una carpeta final con título e ID. Los archivos finales existentes no se sobrescriben con bytes diferentes. Las publicaciones de varios elementos conservan cada elemento multimedia que entregue el extractor.
+yt-dlp descarga dentro de un directorio temporal privado bajo la carpeta de contenido. SocialVault valida todos los archivos y sus SHA-256 en staging; después publica la carpeta completa con un cambio atómico de directorio. Los archivos finales existentes no se sobrescriben con bytes diferentes. Las publicaciones de varios elementos conservan cada elemento multimedia que entregue el extractor.
 
 No hay migración automática de carpetas al iniciar. El escáner web es de solo lectura y no mueve ni borra originales.
 
@@ -34,7 +34,7 @@ El HTML portátil puede abrirse como archivo local y leer una carpeta selecciona
 
 ## Copias y almacenamiento
 
-Los backups programados incluyen SQLite y un ZIP de la configuración no secreta. .env, cookies y tokens nunca se incluyen. La protección de almacenamiento comprueba el montaje externo, el espacio libre y el límite de biblioteca antes de iniciar una nueva descarga.
+Los backups programados incluyen SQLite y un ZIP de la configuración no secreta. .env, cookies y tokens nunca se incluyen. La protección de almacenamiento comprueba que la biblioteca esté dentro del punto de montaje externo, el espacio libre y el límite de biblioteca antes de iniciar una nueva descarga. Durante la descarga vuelve a comprobar el montaje.
 
 
 ## Restauración de copias
