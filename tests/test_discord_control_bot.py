@@ -13,8 +13,8 @@ class FakeResponse:
     def __init__(self):
         self.payload = None
 
-    async def send_message(self, **kwargs):
-        self.payload = kwargs
+    async def send_message(self, *args, **kwargs):
+        self.payload = {"args": args, **kwargs}
 
 
 class FakeMessage:
