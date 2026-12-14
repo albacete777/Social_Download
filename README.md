@@ -72,6 +72,7 @@ Durante la instalación puedes activar un bot con comandos slash y botones:
 - `/estado`: tabla de tareas pendientes, descargadas, fallidas y en reintento.
 - `/cola`: próximas publicaciones.
 - `/errores`: últimos errores y motivos.
+- `/actividad`: últimas acciones de Discord y operaciones del sistema.
 - `/salud`: diagnóstico del disco, almacenamiento, base de datos, FFmpeg, yt-dlp y servicios.
 
 Las acciones del sistema se confirman y quedan pendientes hasta que termine la descarga activa. Los permisos se asignan por ID de usuario y por rol, separando control de cola, control del sistema y consultas. Los tokens se guardan en `.env`, nunca en Git.
