@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PRESERVED = ("config/settings.json", "config/channels.txt", ".env")
+TRACKED_CONFIG = ("config/settings.json", "config/channels.txt")
 
 
 def run(*args, check=True):
@@ -31,7 +32,7 @@ def main() -> int:
     old_commit = run("git", "rev-parse", "HEAD").stdout.strip()
 
     dirty = run("git", "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
-    allowed = {f" M {path}" for path in PRESERVED}
+    allowed = {f" M {path}" for path in TRACKED_CONFIG}
     unexpected = [line for line in dirty if line not in allowed]
     if unexpected:
         print("Actualización cancelada: hay cambios locales fuera de la configuración:")
@@ -48,6 +49,8 @@ def main() -> int:
                 shutil.copy2(source, target)
 
         try:
+            # Temporarily restore tracked config to HEAD so switching branches is safe.
+            run("git", "restore", "--worktree", "--", *TRACKED_CONFIG, check=False)
             run("git", "fetch", "origin", "main")
             run("git", "checkout", "main")
             run("git", "reset", "--hard", "FETCH_HEAD")
@@ -60,9 +63,9 @@ def main() -> int:
             return 0
         except Exception as exc:
             print(f"Actualización fallida: {exc}")
-            run("git", "reset", "--hard", old_commit, check=False)
             if old_branch:
-                run("git", "checkout", old_branch, check=False)
+                run("git", "checkout", "-f", old_branch, check=False)
+            run("git", "reset", "--hard", old_commit, check=False)
             restore_files(backup)
             subprocess.run([python, "-m", "pip", "install", "-r", "requirements.txt"], cwd=ROOT)
             print("Se ha restaurado el commit anterior.")
