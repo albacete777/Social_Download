@@ -49,14 +49,14 @@ def normalize_title(value: str | None) -> str | None:
 
 
 def safe_filename(value: str, max_length: int = 120) -> str:
-    """Create a portable single path component while preserving readable Unicode."""
+    """Create a portable single path component with a UTF-8 byte limit."""
     value = normalize_title(value) or ""
     value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value)
     value = re.sub(r"\s+", " ", value).strip(" .")
-    value = value[:max(1, int(max_length))].rstrip(" .")
+    limit = max(1, int(max_length))
+    value = value.encode("utf-8")[:limit].decode("utf-8", "ignore").rstrip(" .")
     if not value:
         value = "sin_titulo"
-    # Windows reserves these device names even when they have an extension.
     if value.split(".", 1)[0].upper() in _WINDOWS_RESERVED:
         value = f"_{value}"
     return value
