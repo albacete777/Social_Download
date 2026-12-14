@@ -236,10 +236,11 @@ def main():
     try:
         while not stopping:
             with operation_lock:
-                processed = downloader.process_one()
-            with db.Session() as operation_session:
-                system_request = consume_system_action_details(operation_session)
-            system_action = system_request.get("action") if system_request else None
+                with db.Session() as operation_session:
+                    system_request = consume_system_action_details(operation_session)
+                system_action = system_request.get("action") if system_request else None
+                if not system_action:
+                    processed = downloader.process_one()
             if system_action in {"pause_10m", "restart", "update"}:
                 logger.warning("Operación de sistema solicitada: %s", system_action)
                 scheduler.shutdown()
