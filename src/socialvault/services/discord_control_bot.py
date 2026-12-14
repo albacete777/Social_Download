@@ -82,7 +82,24 @@ class DiscordControlBot:
     def _register_commands(self):
         bot = self
 
-        class QueueControlView(discord.ui.View):
+        class ExpiringView(discord.ui.View):
+            def __init__(self, timeout=300):
+                super().__init__(timeout=timeout)
+                self.message = None
+
+            async def disable_message(self):
+                for child in self.children:
+                    child.disabled = True
+                if self.message:
+                    try:
+                        await self.message.edit(view=self)
+                    except discord.HTTPException:
+                        pass
+
+            async def on_timeout(self):
+                await self.disable_message()
+
+        class QueueControlView(ExpiringView):
             def __init__(self):
                 super().__init__(timeout=300)
 
@@ -108,7 +125,7 @@ class DiscordControlBot:
             async def stop_queue(self, interaction, button):
                 await self._apply(interaction, "stopped", "detenida")
 
-        class ConfirmSystemView(discord.ui.View):
+        class ConfirmSystemView(ExpiringView):
             def __init__(self, action, label):
                 super().__init__(timeout=60)
                 self.action = action
@@ -135,26 +152,30 @@ class DiscordControlBot:
                     "Ya hay otra operación del sistema pendiente. No se ha añadido una segunda."
                 )
                 await interaction.response.send_message(message, ephemeral=True)
+                await self.disable_message()
                 self.stop()
 
             @discord.ui.button(label="Cancelar", style=discord.ButtonStyle.secondary)
             async def cancel(self, interaction, button):
                 bot._audit(interaction, f"system:{self.action}", "cancelled", "El usuario canceló la confirmación.")
                 await interaction.response.send_message("Operación cancelada.", ephemeral=True)
+                await self.disable_message()
                 self.stop()
 
-        class SystemControlView(discord.ui.View):
+        class SystemControlView(ExpiringView):
             def __init__(self):
                 super().__init__(timeout=300)
 
             async def _request(self, interaction, action, label):
                 if not await bot._require(interaction, "system_control"):
                     return
+                confirmation = ConfirmSystemView(action, label)
                 await interaction.response.send_message(
                     f"¿Confirmas la operación **{label}**? La descarga activa terminará antes.",
-                    view=ConfirmSystemView(action, label),
+                    view=confirmation,
                     ephemeral=True,
                 )
+                confirmation.message = await interaction.original_response()
 
             @discord.ui.button(label="Parar 10 minutos", style=discord.ButtonStyle.primary, emoji="⏱️")
             async def pause_ten_minutes(self, interaction, button):
@@ -183,7 +204,9 @@ class DiscordControlBot:
                 ),
                 color=discord.Color.blurple(),
             )
-            await interaction.response.send_message(embed=embed, view=QueueControlView())
+            view = QueueControlView()
+            await interaction.response.send_message(embed=embed, view=view)
+            view.message = await interaction.original_response()
 
         @self.tree.command(name="sistema", description="Parar temporalmente, reiniciar o actualizar SocialVault")
         async def sistema(interaction: discord.Interaction):
@@ -201,7 +224,9 @@ class DiscordControlBot:
                 ),
                 color=discord.Color.dark_teal(),
             )
-            await interaction.response.send_message(embed=embed, view=SystemControlView())
+            view = SystemControlView()
+            await interaction.response.send_message(embed=embed, view=view)
+            view.message = await interaction.original_response()
 
         @self.tree.command(name="estado", description="Mostrar el estado de la cola de SocialVault")
         async def estado(interaction: discord.Interaction):
