@@ -25,7 +25,7 @@ def save_settings(settings):
 
 
 def choose_download_directory(settings):
-    """Solicita la biblioteca y evita escribir en un punto de montaje USB ausente."""
+    """Select the library and record the real external mountpoint, even if it is unplugged."""
     current = settings.get("download_dir", "downloads")
     while True:
         raw_path = Prompt.ask(
@@ -41,30 +41,55 @@ def choose_download_directory(settings):
             destination = ROOT / destination
         destination = destination.resolve()
 
-        external_boundary = None
-        if os.name == "posix":
-            for prefix in ("/media/", "/mnt/", "/run/media/"):
-                if str(destination).startswith(prefix):
-                    external_boundary = Path(prefix.rstrip("/"))
-                    break
-
+        external_prefix = next(
+            (
+                Path(prefix) for prefix in ("/media", "/mnt", "/run/media")
+                if destination == Path(prefix) or Path(prefix) in destination.parents
+            ),
+            None,
+        )
         mountpoint = None
-        if external_boundary:
+        if external_prefix:
             for candidate in (destination, *destination.parents):
-                if candidate == external_boundary.parent:
+                if candidate == external_prefix.parent:
                     break
                 if os.path.ismount(candidate):
-                    mountpoint = candidate
+                    mountpoint = candidate.resolve()
                     break
-            if mountpoint is None:
-                console.print(
-                    "[yellow]El disco externo no está montado. No crearé la carpeta "
-                    "ni escribiré en la tarjeta SD. Puedes guardar esta ruta y conectarlo después.[/yellow]"
-                )
-                if not Confirm.ask("¿Guardar esta ruta para usarla cuando el disco esté montado?", default=True):
-                    continue
 
-        if not external_boundary or mountpoint:
+            if mountpoint is None:
+                parts = destination.parts
+                if str(external_prefix) == "/media" and len(parts) >= 4:
+                    guessed = Path(*parts[:4])
+                elif str(external_prefix) == "/mnt" and len(parts) >= 3:
+                    guessed = Path(*parts[:3])
+                elif str(external_prefix) == "/run/media" and len(parts) >= 5:
+                    guessed = Path(*parts[:5])
+                else:
+                    guessed = destination.parent
+
+                while True:
+                    raw_mount = Prompt.ask(
+                        "El disco no está montado. Indica su punto de montaje esperado",
+                        default=str(guessed),
+                    ).strip()
+                    mountpoint = Path(raw_mount).expanduser().resolve()
+                    try:
+                        destination.relative_to(mountpoint)
+                    except ValueError:
+                        console.print("[yellow]La carpeta de descargas debe estar dentro del punto de montaje indicado.[/yellow]")
+                        continue
+                    break
+
+                if not os.path.ismount(mountpoint):
+                    console.print(
+                        f"[yellow]El disco no está montado en {mountpoint}. "
+                        "No crearé carpetas ni escribiré en la tarjeta SD.[/yellow]"
+                    )
+                    if not Confirm.ask("¿Guardar esta ruta para cuando conectes el disco?", default=True):
+                        continue
+
+        if not external_prefix or (mountpoint and os.path.ismount(mountpoint)):
             try:
                 destination.mkdir(parents=True, exist_ok=True)
                 with tempfile.NamedTemporaryFile(prefix=".socialvault-write-test-", dir=destination, delete=True):
@@ -76,11 +101,11 @@ def choose_download_directory(settings):
                 continue
 
         settings["download_dir"] = str(destination)
-        settings["require_download_mount"] = bool(external_boundary)
-        settings["download_mountpoint"] = (
-            str(mountpoint or destination.parent) if external_boundary else None
-        )
+        settings["require_download_mount"] = bool(external_prefix)
+        settings["download_mountpoint"] = str(mountpoint) if external_prefix else None
         console.print(f"[green]Los vídeos se guardarán en: {destination}[/green]")
+        if mountpoint:
+            console.print(f"[green]Disco externo requerido: {mountpoint}[/green]")
         return
 
 
