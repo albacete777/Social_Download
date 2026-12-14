@@ -82,6 +82,10 @@ def create_app(
             "status": "ok",
             "library_available": root.is_dir() and storage_available(),
             "storage_mounted": storage_available(),
+            "storage_error": storage_mount_error(
+                root,
+                {"require_download_mount": require_mount, "download_mountpoint": mountpoint},
+            ),
             "library_root": str(root),
         }
 
