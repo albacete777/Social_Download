@@ -31,7 +31,7 @@ def main() -> int:
     old_branch = run("git", "branch", "--show-current").stdout.strip()
     old_commit = run("git", "rev-parse", "HEAD").stdout.strip()
 
-    dirty = run("git", "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+    dirty = run("git", "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
     allowed = {f" M {path}" for path in TRACKED_CONFIG}
     unexpected = [line for line in dirty if line not in allowed]
     if unexpected:
@@ -47,6 +47,8 @@ def main() -> int:
                 target = backup / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
+        frozen = run(python, "-m", "pip", "freeze").stdout
+        (backup / "requirements.freeze").write_text(frozen, encoding="utf-8")
 
         try:
             # Temporarily restore tracked config to HEAD so switching branches is safe.
@@ -55,6 +57,7 @@ def main() -> int:
             run("git", "checkout", "main")
             run("git", "reset", "--hard", "FETCH_HEAD")
             run(python, "-m", "pip", "install", "-r", "requirements.txt")
+            run(python, "-m", "compileall", "-q", "main.py", "setup.py", "scripts", "src")
             restore_files(backup)
             tests = subprocess.run([python, "-m", "pytest", "-q"], cwd=ROOT)
             if tests.returncode:
@@ -67,8 +70,16 @@ def main() -> int:
                 run("git", "checkout", "-f", old_branch, check=False)
             run("git", "reset", "--hard", old_commit, check=False)
             restore_files(backup)
-            subprocess.run([python, "-m", "pip", "install", "-r", "requirements.txt"], cwd=ROOT)
-            print("Se ha restaurado el commit anterior.")
+            rollback_requirements = backup / "requirements.freeze"
+            rollback = subprocess.run(
+                [python, "-m", "pip", "install", "-r", str(rollback_requirements)],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            if rollback.returncode:
+                print("ATENCIÓN: el código se restauró, pero no se pudieron reinstalar todas las dependencias anteriores.")
+                print(rollback.stderr[-3000:])
+                return 3
+            print("Se ha restaurado el commit y las dependencias anteriores.")
             return 1
 
 
