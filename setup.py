@@ -113,7 +113,14 @@ def configure_control_bot(settings):
         settings["discord_control_bot_enabled"] = False
         return
 
-    token = Prompt.ask("Token del bot de Discord", password=True).strip()
+    existing_token = ""
+    envfile = ROOT / ".env"
+    if envfile.is_file():
+        for line in envfile.read_text(encoding="utf-8").splitlines():
+            if line.startswith("DISCORD_BOT_TOKEN="):
+                existing_token = line.split("=", 1)[1].strip()
+                break
+    token = existing_token or Prompt.ask("Token del bot de Discord", password=True).strip()
     if not token:
         settings["discord_control_bot_enabled"] = False
         console.print("[yellow]No se indicó token; el bot de control queda desactivado.[/yellow]")
