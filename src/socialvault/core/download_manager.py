@@ -11,6 +11,7 @@ from ..services.instagram_archive import save_instagram_archive
 from ..services.thumbnail_generator import generate_thumbnail
 from ..services.rate_limit_guard import RateLimitGuard
 from ..services.storage_guard import StorageGuard
+from ..services.duplicate_detector import reuse_identical_file
 from ..services.content_classifier import classify_content_type
 from ..utils.validators import normalize_title
 
@@ -147,6 +148,12 @@ class DownloadManager:
 
             for media in media_files:
                 media_path = Path(media["path"])
+                duplicate_source = reuse_identical_file(self.session, media_path, media["sha256"])
+                if duplicate_source:
+                    self.logger.info(
+                        "Contenido duplicado detectado: %s comparte SHA-256 con %s.",
+                        media_path, duplicate_source,
+                    )
                 downloaded_item = result | media
                 write_metadata(
                     media_path.with_suffix(".json"),
