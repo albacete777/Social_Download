@@ -41,8 +41,16 @@ def _authorized(request: Request, token: str) -> bool:
     return hmac.compare_digest(supplied, token)
 
 
-def create_app(download_root: str | Path, access_token: str | None = None) -> FastAPI:
+def create_app(
+    download_root: str | Path,
+    access_token: str | None = None,
+    require_mount: bool = False,
+    mountpoint: str | Path | None = None,
+) -> FastAPI:
     root = Path(download_root).expanduser().resolve()
+
+    def storage_available() -> bool:
+        return not require_mount or bool(mountpoint and __import__("os").path.ismount(mountpoint))
     app = FastAPI(title="SocialVault Library", docs_url=None, redoc_url=None)
 
     @app.middleware("http")
@@ -63,16 +71,21 @@ def create_app(download_root: str | Path, access_token: str | None = None) -> Fa
     async def health():
         return {
             "status": "ok",
-            "library_available": root.is_dir(),
+            "library_available": root.is_dir() and storage_available(),
+            "storage_mounted": storage_available(),
             "library_root": str(root),
         }
 
     @app.get("/api/library")
     async def library():
+        if not storage_available():
+            return {"items": []}
         return {"items": scan_library(root)}
 
     @app.get("/media/{relative_path:path}")
     async def media(relative_path: str, request: Request):
+        if not storage_available():
+            raise HTTPException(status_code=503, detail="El disco de descargas no está montado.")
         candidate = (root / relative_path).resolve()
         try:
             candidate.relative_to(root)
