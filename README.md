@@ -147,3 +147,6 @@ La nueva implementación se desarrolla en una rama separada para no alterar la v
 - Pull request en borrador: https://github.com/albacete777/Social_Download/pull/1
 
 No instales esta rama en la Raspberry Pi mientras el PR siga en borrador.
+
+
+- **Restaurar una copia:** detén el servicio y ejecuta `.venv/bin/python scripts/restore_backup.py backups/socialvault-FECHA.sqlite3`. La restauración pide confirmación y conserva la base de datos anterior. Consulta [la guía de instalación](docs/INSTALLATION.md#restaurar-una-copia-de-seguridad).
