@@ -7,6 +7,7 @@ from yt_dlp import YoutubeDL
 
 from ..utils.validators import safe_filename, normalize_title
 from ..utils.helpers import sha256_file
+from .storage_guard import storage_mount_error
 
 
 class DownloadRateLimitError(RuntimeError):
@@ -104,9 +105,17 @@ class YtDlpDownloader:
         platform: str | None = None,
     ) -> dict:
         base_destination = Path(destination).expanduser()
+
+        def assert_storage_available():
+            reason = storage_mount_error(base_destination, self.settings)
+            if reason:
+                raise RuntimeError(reason)
+
+        assert_storage_available()
         base_destination.mkdir(parents=True, exist_ok=True)
 
         def hook(data):
+            assert_storage_available()
             if self.progress_callback:
                 self.progress_callback(data)
 
@@ -154,6 +163,7 @@ class YtDlpDownloader:
                     ) from exc
                 raise
 
+            assert_storage_available()
             candidates = self._media_candidates(staging, post_id)
             if prepared and prepared.is_file() and prepared.suffix.lower() in self.MEDIA_EXTENSIONS:
                 if prepared not in candidates and prepared.stat().st_size > 0:
@@ -197,6 +207,7 @@ class YtDlpDownloader:
             if not staged_files:
                 raise RuntimeError("No quedó ningún archivo multimedia final válido.")
 
+            assert_storage_available()
             final_files = []
             if not publication_dir.exists():
                 # Atomic directory publication: the visible folder appears only
