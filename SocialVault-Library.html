@@ -126,7 +126,7 @@ function render(){
  const q=$("search").value.trim().toLocaleLowerCase();
  const dateOf=item=>{
   const raw=String(item.published_at||"");
-  const normalized=/^\\d{8}$/.test(raw)?raw.slice(0,4)+"-"+raw.slice(4,6)+"-"+raw.slice(6,8):raw;
+  const normalized=/^\d{8}$/.test(raw)?raw.slice(0,4)+"-"+raw.slice(4,6)+"-"+raw.slice(6,8):raw;
   const parsed=new Date(normalized);return Number.isNaN(parsed.getTime())?null:parsed;
  };
  const dateMatches=item=>{
