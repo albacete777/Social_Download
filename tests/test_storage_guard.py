@@ -53,3 +53,21 @@ def test_storage_guard_ignores_temporary_staging_directories(tmp_path):
     guard = StorageGuard({"minimum_free_space_gb": 0})
     result = guard.check(root, force=True)
     assert result.used_bytes == 0
+
+
+def test_storage_guard_blocks_library_path_outside_mounted_disk(tmp_path, monkeypatch):
+    from socialvault.services import storage_guard
+
+    mountpoint = tmp_path / "usb"
+    mountpoint.mkdir()
+    outside = tmp_path / "sd-card-library"
+    monkeypatch.setattr(storage_guard.os.path, "ismount", lambda path: Path(path) == mountpoint)
+    guard = StorageGuard({
+        "require_download_mount": True,
+        "download_mountpoint": str(mountpoint),
+        "minimum_free_space_gb": 0,
+    })
+    result = guard.check(outside, force=True)
+    assert result.allowed is False
+    assert "fuera del disco montado" in result.reason
+    assert not outside.exists()
