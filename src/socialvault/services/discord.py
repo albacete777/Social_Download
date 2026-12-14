@@ -12,8 +12,8 @@ class DiscordNotifier:
         self.logger = logging.getLogger("socialvault.discord")
         self.webhooks = {
             "downloads": webhook or os.getenv("DISCORD_DOWNLOADS_WEBHOOK_URL") or os.getenv("DISCORD_WEBHOOK_URL"),
-            "updates": os.getenv("DISCORD_UPDATES_WEBHOOK_URL"),
-            "alerts": os.getenv("DISCORD_ALERTS_WEBHOOK_URL"),
+            "updates": os.getenv("DISCORD_UPDATES_WEBHOOK_URL") or webhook or os.getenv("DISCORD_WEBHOOK_URL"),
+            "alerts": os.getenv("DISCORD_ALERTS_WEBHOOK_URL") or webhook or os.getenv("DISCORD_WEBHOOK_URL"),
         }
         if mode == "single":
             shared = self.webhooks["downloads"]
