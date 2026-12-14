@@ -1,17 +1,30 @@
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime
+import shutil
 import time
+import zipfile
 
 
-def create_backup(database, directory="backups"):
-    Path(directory).mkdir(parents=True, exist_ok=True)
-    target = Path(directory) / f"socialvault-{datetime.now().strftime('%Y%m%d-%H%M%S')}.sqlite3"
+def create_backup(database, directory="backups", config_dir="config"):
+    """Back up SQLite and non-secret configuration; .env/cookies are never copied."""
+    folder = Path(directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = folder / f"socialvault-{stamp}.sqlite3"
     database.backup(target)
+
+    config_archive = folder / f"socialvault-{stamp}.config.zip"
+    config_root = Path(config_dir)
+    with zipfile.ZipFile(config_archive, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for relative in ("settings.json", "channels.txt"):
+            source = config_root / relative
+            if source.is_file():
+                archive.write(source, arcname=relative)
     return target
 
 
 def prune_backups(directory="backups", retention_days=14):
-    """Remove expired SocialVault database backups while always retaining the newest."""
+    """Remove expired backup pairs while always retaining the newest database."""
     folder = Path(directory)
     if not folder.is_dir():
         return []
@@ -24,6 +37,7 @@ def prune_backups(directory="backups", retention_days=14):
         try:
             if path.stat().st_mtime < cutoff:
                 path.unlink()
+                path.with_suffix(".config.zip").unlink(missing_ok=True)
                 removed.append(path)
         except OSError:
             continue
