@@ -74,6 +74,9 @@ def choose_download_directory(settings):
                         default=str(guessed),
                     ).strip()
                     mountpoint = Path(raw_mount).expanduser().resolve()
+                    if mountpoint in {Path("/"), external_prefix}:
+                        console.print("[yellow]Indica el punto de montaje del volumen, no el directorio base del sistema.[/yellow]")
+                        continue
                     try:
                         destination.relative_to(mountpoint)
                     except ValueError:
