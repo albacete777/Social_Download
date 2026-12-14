@@ -1,7 +1,6 @@
 from pathlib import Path
 import logging
 import shutil
-import tempfile
 
 from yt_dlp import YoutubeDL
 
@@ -302,6 +301,8 @@ class YtDlpDownloader:
             "files": final_files,
             "info": info,
         }
-        # The complete publication is now safely in its final folder.
-        shutil.rmtree(staging, ignore_errors=True)
+        # The complete publication is now safely in its final folder. Only
+        # clean the private staging directory while the external volume is still mounted.
+        if not storage_mount_error(base_destination, self.settings):
+            shutil.rmtree(staging, ignore_errors=True)
         return result
