@@ -8,6 +8,9 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
+from sqlalchemy import select
+
+from ..database.models import Post, QueueTask, Channel, Creator
 
 from .scanner import VIDEO_EXTENSIONS, IMAGE_EXTENSIONS, scan_library
 from ..services.storage_guard import storage_mount_error
@@ -48,6 +51,7 @@ def create_app(
     access_token: str | None = None,
     require_mount: bool = False,
     mountpoint: str | Path | None = None,
+    session_factory=None,
 ) -> FastAPI:
     root = Path(download_root).expanduser().resolve()
 
@@ -85,7 +89,52 @@ def create_app(
     async def library():
         if not storage_available():
             return {"items": []}
-        return {"items": scan_library(root)}
+        items = scan_library(root)
+        if session_factory is None:
+            return {"items": items}
+
+        by_identity = {
+            (item["platform"], item["creator"], str(item.get("id") or "")): item
+            for item in items
+        }
+        with session_factory() as session:
+            records = session.execute(
+                select(Post, QueueTask, Channel, Creator)
+                .join(QueueTask, QueueTask.post_id == Post.id)
+                .join(Channel, Channel.id == Post.channel_id)
+                .join(Creator, Creator.id == Channel.creator_id)
+            ).all()
+            for post, task, _channel, creator in records:
+                identity = (post.platform, creator.name, str(post.original_id))
+                status = "DOWNLOADED" if task.status == "DONE" else task.status
+                existing = by_identity.get(identity)
+                if existing is not None:
+                    existing["status"] = status
+                    existing["error"] = task.error or ""
+                    continue
+                item = {
+                    "id": str(post.original_id),
+                    "creator": creator.name,
+                    "platform": post.platform,
+                    "content_type": post.content_type or (
+                        "publicaciones" if post.platform == "instagram" else "videos"
+                    ),
+                    "title": post.title or str(post.original_id),
+                    "description": post.description or "",
+                    "original_url": post.url or "",
+                    "published_at": post.published_at or "",
+                    "status": status,
+                    "error": task.error or "",
+                    "thumbnail_url": None,
+                    "folder": "",
+                    "media": [],
+                }
+                items.append(item)
+                by_identity[identity] = item
+        items.sort(key=lambda item: (
+            item["creator"].casefold(), item["platform"], item["content_type"], item["title"].casefold()
+        ))
+        return {"items": items}
 
     @app.get("/media/{relative_path:path}")
     async def media(relative_path: str, request: Request):
