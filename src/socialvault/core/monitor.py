@@ -14,9 +14,10 @@ ADAPTERS = {"youtube": YouTubeAdapter, "instagram": InstagramAdapter, "tiktok": 
 
 
 class Monitor:
-    def __init__(self, session, logger, settings=None):
+    def __init__(self, session, logger, settings=None, session_factory=None):
         self.session, self.logger = session, logger
         self.settings = settings or {}
+        self.session_factory = session_factory
 
     def check_all(self, force=False):
         channels = list(self.session.scalars(select(Channel).where(Channel.active.is_(True))))
@@ -44,7 +45,7 @@ class Monitor:
             raise ValueError(f"Plataforma no admitida: {channel.platform}")
         posts = adapter_class(self.settings).list_posts(channel.url)
         creator = channel.creator
-        history = HistoryLogger(creator_directory(creator.name))
+        history = HistoryLogger(creator_directory(creator.name), self.session_factory, actor_name=creator.name)
         queue = QueueManager(self.session)
         added = 0
         # Deduplicate across URLs belonging to the same creator, but never merge
