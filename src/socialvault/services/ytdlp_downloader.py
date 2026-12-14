@@ -1,6 +1,5 @@
 from pathlib import Path
 import logging
-import re
 import shutil
 import tempfile
 
@@ -26,6 +25,10 @@ def _is_rate_limit_error(error: Exception) -> bool:
 
 class YtDlpDownloader:
     MEDIA_EXCLUDED = {".part", ".ytdl", ".json", ".txt", ".html", ".description"}
+    MEDIA_EXTENSIONS = {
+        ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi",
+        ".mp3", ".m4a", ".opus", ".wav", ".jpg", ".jpeg", ".png", ".webp", ".gif",
+    }
 
     def __init__(self, settings: dict, progress_callback=None):
         self.settings = settings
@@ -53,15 +56,44 @@ class YtDlpDownloader:
         return destination / f"{clean_title} [{clean_id}].{extension.lstrip('.')}"
 
     def _media_candidates(self, staging: Path, post_id: str) -> list[Path]:
-        clean_id = safe_filename(post_id, max_length=50)
-        paths = [
-            path for path in staging.rglob("*")
-            if path.is_file()
-            and path.suffix.lower() not in self.MEDIA_EXCLUDED
-            and (clean_id in path.name or clean_id in path.parent.name)
-            and path.stat().st_size > 0
-        ]
-        return sorted(set(paths), key=lambda path: path.name)
+        # Each download has an isolated staging directory. Playlist/carousel entries
+        # can have child IDs unrelated to the parent publication ID, so do not
+        # discard valid media based on a filename-ID substring.
+        return sorted(
+            (
+                path for path in staging.rglob("*")
+                if path.is_file()
+                and path.suffix.lower() in self.MEDIA_EXTENSIONS
+                and path.suffix.lower() not in self.MEDIA_EXCLUDED
+                and path.stat().st_size > 0
+            ),
+            key=lambda path: (path.name.casefold(), str(path)),
+        )
+
+    @staticmethod
+    def _collision_free_path(directory: Path, filename: str, digest: str) -> tuple[Path, bool]:
+        target = directory / filename
+        if target.is_file():
+            try:
+                if sha256_file(target) == digest:
+                    return target, True
+            except OSError:
+                pass
+        if not target.exists():
+            return target, False
+        stem, suffix = target.stem, target.suffix
+        number = 2
+        while True:
+            candidate = directory / f"{stem} ({number}){suffix}"
+            if not candidate.exists():
+                return candidate, False
+            if candidate.is_file():
+                try:
+                    if sha256_file(candidate) == digest:
+                        return candidate, True
+                except OSError:
+                    pass
+            number += 1
 
     def download(
         self,
@@ -84,7 +116,8 @@ class YtDlpDownloader:
         }.get(platform)
         cookie_file = self.settings.get(cookie_setting) if cookie_setting else None
 
-        # Incomplete media stays in a private staging directory until validation.
+        # All extractor output and the complete publication folder remain hidden
+        # in a private staging directory until every media file has been validated.
         with tempfile.TemporaryDirectory(prefix=".socialvault-", dir=base_destination) as temp:
             staging = Path(temp)
             opts = {
@@ -122,16 +155,18 @@ class YtDlpDownloader:
                 raise
 
             candidates = self._media_candidates(staging, post_id)
-            if prepared and prepared.is_file() and prepared.suffix.lower() not in self.MEDIA_EXCLUDED:
-                if prepared not in candidates:
+            if prepared and prepared.is_file() and prepared.suffix.lower() in self.MEDIA_EXTENSIONS:
+                if prepared not in candidates and prepared.stat().st_size > 0:
                     candidates.insert(0, prepared)
             if not candidates:
                 raise RuntimeError("yt-dlp terminó sin producir archivos multimedia verificables.")
 
+            entries = info.get("entries") if isinstance(info, dict) else None
             is_multi_media = bool(
-                info and (
-                    info.get("_type") == "multi_video"
-                    or (isinstance(info.get("entries"), list) and len(info["entries"]) > 1)
+                isinstance(info, dict)
+                and (
+                    info.get("_type") in {"multi_video", "playlist"}
+                    or (isinstance(entries, (list, tuple)) and len(entries) > 1)
                 )
             )
             if not is_multi_media and len(candidates) > 1:
@@ -139,36 +174,57 @@ class YtDlpDownloader:
 
             final_title = normalize_title((info or {}).get("title") or title) or post_id
             publication_dir = self._publication_folder(base_destination, final_title, post_id)
-            publication_dir.mkdir(parents=True, exist_ok=True)
-            final_files = []
+            staged_publication = staging / "publication"
+            staged_publication.mkdir()
+            staged_files = []
 
             for index, source in enumerate(candidates, start=1):
                 if not source.is_file() or source.stat().st_size <= 0:
                     continue
-                target = self._named_path(publication_dir, final_title, post_id, source.suffix)
+                staged_target = self._named_path(staged_publication, final_title, post_id, source.suffix)
                 if is_multi_media:
-                    target = target.with_name(f"{target.stem} ({index:02d}){target.suffix}")
-                digest = sha256_file(source)
+                    staged_target = staged_target.with_name(
+                        f"{staged_target.stem} ({index:02d}){staged_target.suffix}"
+                    )
+                shutil.move(str(source), str(staged_target))
+                if not staged_target.is_file() or staged_target.stat().st_size <= 0:
+                    raise RuntimeError("Un archivo multimedia no superó la validación en staging.")
+                digest = sha256_file(staged_target)
+                if sha256_file(staged_target) != digest:
+                    raise RuntimeError("Falló la verificación SHA-256 de un archivo multimedia.")
+                staged_files.append((staged_target, digest, staged_target.stat().st_size))
 
-                if target.exists():
-                    if target.is_file() and sha256_file(target) == digest:
-                        final_files.append({
-                            "path": str(target), "size_bytes": target.stat().st_size, "sha256": digest,
-                        })
-                        continue
-                    stem, suffix = target.stem, target.suffix
-                    number = 2
-                    while target.exists():
-                        target = publication_dir / f"{stem} ({number}){suffix}"
-                        number += 1
+            if not staged_files:
+                raise RuntimeError("No quedó ningún archivo multimedia final válido.")
 
-                shutil.move(str(source), str(target))
-                if not target.is_file() or target.stat().st_size <= 0:
-                    raise RuntimeError("Un archivo final no superó la comprobación de existencia y tamaño.")
-                final_files.append({
-                    "path": str(target), "size_bytes": target.stat().st_size,
-                    "sha256": sha256_file(target),
-                })
+            final_files = []
+            if not publication_dir.exists():
+                # Atomic directory publication: the visible folder appears only
+                # after all media items have been staged and verified.
+                staged_publication.replace(publication_dir)
+                for staged_target, digest, size in staged_files:
+                    target = publication_dir / staged_target.name
+                    final_files.append({
+                        "path": str(target), "size_bytes": size, "sha256": digest,
+                    })
+            else:
+                if not publication_dir.is_dir():
+                    raise RuntimeError(f"La ruta de publicación existe y no es una carpeta: {publication_dir}")
+                # A retry may find a folder left by an earlier completed/partial
+                # attempt. Merge only after validation, without overwriting bytes.
+                for staged_target, digest, _size in staged_files:
+                    target, identical = self._collision_free_path(
+                        publication_dir, staged_target.name, digest
+                    )
+                    if identical:
+                        staged_target.unlink()
+                    else:
+                        shutil.move(str(staged_target), str(target))
+                    if not target.is_file() or sha256_file(target) != digest:
+                        raise RuntimeError("Un archivo publicado no superó la verificación SHA-256.")
+                    final_files.append({
+                        "path": str(target), "size_bytes": target.stat().st_size, "sha256": digest,
+                    })
 
             if not final_files:
                 raise RuntimeError("No quedó ningún archivo multimedia final válido.")
