@@ -74,7 +74,7 @@ Con el motor en marcha, abre en la Raspberry Pi:
 
 http://127.0.0.1:8765
 
-La web lee automáticamente el USB configurado. También puedes abrir src/socialvault/web/static/library.html directamente en otro equipo, pulsar **Elegir carpeta** y seleccionar la biblioteca. En modo portátil, el navegador reproduce los archivos seleccionados desde ese equipo.
+La web lee automáticamente el USB configurado. También puedes abrir SocialVault-Library.html directamente en otro equipo, pulsar **Elegir carpeta** y seleccionar la biblioteca. En modo portátil, el navegador reproduce los archivos seleccionados desde ese equipo.
 
 El acceso web no local requiere un token en .env y debe exponerse mediante HTTPS o VPN privada; no publiques directamente el puerto.
 
