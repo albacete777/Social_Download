@@ -25,6 +25,8 @@ def request_system_action(
     session, action: str, actor_id: str | None = None, actor_name: str | None = None
 ) -> bool:
     """Atomically queue one deferred operation with its requesting Discord identity."""
+    if action not in {"pause_10m", "restart", "update"}:
+        return False
     payload = json.dumps({
         "action": action,
         "actor_id": str(actor_id or "unknown"),
