@@ -94,6 +94,8 @@ def _save_env(values):
                 existing[key.strip()] = value.strip()
     existing.update(values)
     envfile.write_text("".join(f"{key}={value}\n" for key, value in existing.items()), encoding="utf-8")
+    if os.name == "posix":
+        os.chmod(envfile, 0o600)
 
 
 def configure_discord(settings):
