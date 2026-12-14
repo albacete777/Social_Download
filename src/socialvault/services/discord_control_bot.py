@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from ..database.models import QueueTask, Post, Channel, Creator
 from .runtime_state import get_runtime_value, set_runtime_value, request_system_action
+from .health import collect_health
 
 
 class DiscordControlBot:
@@ -214,6 +215,23 @@ class DiscordControlBot:
                 embed=discord.Embed(title="SocialVault · Próximas descargas", description=content),
                 ephemeral=True,
             )
+
+        @self.tree.command(name="salud", description="Comprobar el estado técnico de SocialVault")
+        async def salud(interaction: discord.Interaction):
+            if not await self._require(interaction, "view"):
+                return
+            with self.Session() as session:
+                checks = collect_health(self.settings, session)
+            lines = [
+                f"{'OK' if check['ok'] else 'ERROR'} · **{check['name']}** — {check['detail']}"
+                for check in checks
+            ]
+            embed = discord.Embed(
+                title="SocialVault · Diagnóstico",
+                description="\n".join(lines)[:4000],
+                color=discord.Color.green() if all(check["ok"] for check in checks) else discord.Color.orange(),
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
 
         @self.tree.command(name="errores", description="Ver publicaciones fallidas y pendientes de reintento")
         async def errores(interaction: discord.Interaction):
