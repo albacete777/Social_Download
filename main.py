@@ -235,12 +235,16 @@ def main():
         signal.signal(signal.SIGTERM, stop)
     try:
         while not stopping:
+            processed = False
             with operation_lock:
                 with db.Session() as operation_session:
                     system_request = consume_system_action_details(operation_session)
                 system_action = system_request.get("action") if system_request else None
                 if not system_action:
                     processed = downloader.process_one()
+            if system_action and system_action not in {"pause_10m", "restart", "update"}:
+                logger.error("Se descartó una operación de sistema desconocida: %s", system_action)
+                audit_system_action(system_request, "rejected", "Acción de sistema desconocida.")
             if system_action in {"pause_10m", "restart", "update"}:
                 logger.warning("Operación de sistema solicitada: %s", system_action)
                 scheduler.shutdown()
