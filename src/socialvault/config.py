@@ -7,6 +7,9 @@ DEFAULTS = {
     "monitor_interval_seconds": 300,
     "minimum_channel_check_interval_seconds": 900,
     "download_dir": "downloads",
+    "require_download_mount": False,
+    "download_mountpoint": None,
+    "minimum_free_space_gb": 1.0,
     "web_enabled": True,
     "web_host": "127.0.0.1",
     "web_port": 8765,
@@ -69,6 +72,12 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         raise ConfigError("max_concurrent_downloads debe ser >= 1.")
     if not isinstance(result["download_dir"], str) or not result["download_dir"].strip():
         raise ConfigError("download_dir debe ser una ruta no vacía.")
+    if not isinstance(result["require_download_mount"], bool):
+        raise ConfigError("require_download_mount debe ser booleano.")
+    if result["download_mountpoint"] is not None and not isinstance(result["download_mountpoint"], str):
+        raise ConfigError("download_mountpoint debe ser una ruta o null.")
+    if not isinstance(result["minimum_free_space_gb"], (int, float)) or result["minimum_free_space_gb"] < 0:
+        raise ConfigError("minimum_free_space_gb debe ser un número >= 0.")
     if not isinstance(result["web_enabled"], bool):
         raise ConfigError("web_enabled debe ser booleano.")
     if not isinstance(result["web_host"], str) or not result["web_host"].strip():
