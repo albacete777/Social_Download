@@ -63,6 +63,7 @@ class YtDlpDownloader:
             (
                 path for path in staging.rglob("*")
                 if path.is_file()
+                and not path.is_symlink()
                 and path.suffix.lower() in self.MEDIA_EXTENSIONS
                 and path.suffix.lower() not in self.MEDIA_EXCLUDED
                 and path.stat().st_size > 0
@@ -135,11 +136,19 @@ class YtDlpDownloader:
         assert_storage_available()
         base_destination.mkdir(parents=True, exist_ok=True)
         staging = self._staging_directory(base_destination, post_id)
+        if staging.is_symlink():
+            raise RuntimeError("La carpeta temporal de descarga no puede ser un enlace simbólico.")
         staging.mkdir(parents=True, exist_ok=True)
+        try:
+            staging.resolve().relative_to(base_destination.resolve())
+        except ValueError as exc:
+            raise RuntimeError("La carpeta temporal de descarga está fuera de la biblioteca.") from exc
 
         # Recover files that were fully downloaded and moved into the publication
         # staging subfolder just before an earlier process interruption.
         pending_publication = staging / "publication"
+        if pending_publication.is_symlink():
+            raise RuntimeError("La carpeta temporal de publicación no puede ser un enlace simbólico.")
         if pending_publication.is_dir():
             for pending_file in list(pending_publication.iterdir()):
                 if not pending_file.is_file():
@@ -239,6 +248,8 @@ class YtDlpDownloader:
         final_title = normalize_title((info or {}).get("title") or title) or post_id
         publication_dir = self._publication_folder(base_destination, final_title, post_id)
         staged_publication = staging / "publication"
+        if staged_publication.is_symlink():
+            raise RuntimeError("La carpeta temporal de publicación no puede ser un enlace simbólico.")
         staged_publication.mkdir(exist_ok=True)
         staged_files = []
 
@@ -264,6 +275,8 @@ class YtDlpDownloader:
 
         assert_storage_available()
         final_files = []
+        if publication_dir.is_symlink():
+            raise RuntimeError("La carpeta final de publicación no puede ser un enlace simbólico.")
         if not publication_dir.exists():
             # Atomic directory publication: the visible folder appears only after
             # all media items have been staged and verified.
