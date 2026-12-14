@@ -265,7 +265,7 @@ def main():
                             )
                             if scheduled.returncode == 0:
                                 stopped = subprocess.run(
-                                    ["systemctl", "--user", "stop", "--no-block", "socialvault.service"],
+                                    ["systemctl", "--user", "--no-block", "stop", "socialvault.service"],
                                     check=False, capture_output=True, text=True,
                                 )
                                 if stopped.returncode == 0:
