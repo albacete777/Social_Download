@@ -185,7 +185,7 @@ def main():
             logger.error("La biblioteca web no se inicia en una interfaz remota sin SOCIALVAULT_WEB_TOKEN.")
         else:
             web_server = uvicorn.Server(uvicorn.Config(
-                create_app(settings["download_dir"], access_token=web_token, require_mount=settings.get("require_download_mount", False), mountpoint=settings.get("download_mountpoint")),
+                create_app(settings["download_dir"], access_token=web_token if host not in {"127.0.0.1", "localhost", "::1"} else None, require_mount=settings.get("require_download_mount", False), mountpoint=settings.get("download_mountpoint")),
                 host=host,
                 port=int(settings.get("web_port", 8765)),
                 log_level=settings.get("log_level", "info").lower(),
