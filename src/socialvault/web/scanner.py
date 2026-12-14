@@ -63,7 +63,7 @@ def scan_library(root: str | Path) -> list[dict]:
                         continue
                     media_files = [
                         item for item in sorted(publication_dir.iterdir(), key=lambda p: p.name.casefold())
-                        if item.is_file() and _inside(item, library_root)
+                        if item.is_file() and item.name != "miniatura.jpg" and _inside(item, library_root)
                         and item.suffix.lower() in VIDEO_EXTENSIONS | IMAGE_EXTENSIONS
                     ]
                     if not media_files:
@@ -85,7 +85,7 @@ def scan_library(root: str | Path) -> list[dict]:
                         })
 
                     title = metadata.get("title") or re.sub(r"\s+\[[^\]]+\]$", "", publication_dir.name)
-                    thumbnail = next((item["url"] for item in media if item["kind"] == "image"), None)
+                    thumbnail_file = publication_dir / "miniatura.jpg"\n                    thumbnail = ("/media/" + quote(thumbnail_file.relative_to(library_root).as_posix(), safe="/")) if thumbnail_file.is_file() and _inside(thumbnail_file, library_root) else next((item["url"] for item in media if item["kind"] == "image"), None)
                     publications.append({
                         "id": _publication_id(publication_dir.name, metadata),
                         "creator": creator_dir.name,
