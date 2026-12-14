@@ -94,3 +94,33 @@ def test_downloader_refuses_to_create_destination_when_usb_is_missing(tmp_path, 
             "https://example.test/video", destination, "post123", title="Title", platform="youtube"
         )
     assert not destination.exists()
+
+
+class FailingPartialYoutubeDL(FakeYoutubeDL):
+    def extract_info(self, url, download):
+        template = self.options["outtmpl"]
+        partial = Path(template.replace("%(title).150B", "Interrupted").replace("[%(id)s]", "[post123]").replace("%(ext)s", "mp4") + ".part")
+        partial.write_bytes(b"partial video bytes")
+        raise RuntimeError("temporary network interruption")
+
+
+def test_interrupted_download_keeps_private_staging_for_retry(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(ytdlp_downloader, "YoutubeDL", FailingPartialYoutubeDL)
+    downloader = ytdlp_downloader.YtDlpDownloader({})
+    with pytest.raises(RuntimeError, match="network interruption"):
+        downloader.download(
+            "https://example.test/video", tmp_path, "post123", title="Title", platform="youtube"
+        )
+
+    staging = list(tmp_path.glob(".socialvault-staging-*"))
+    assert len(staging) == 1
+    assert list(staging[0].glob("*.part"))[0].read_bytes() == b"partial video bytes"
+
+    monkeypatch.setattr(ytdlp_downloader, "YoutubeDL", FakeYoutubeDL)
+    result = downloader.download(
+        "https://example.test/video", tmp_path, "post123", title="Title", platform="youtube"
+    )
+    assert Path(result["path"]).is_file()
+    assert not list(tmp_path.glob(".socialvault-staging-*"))
