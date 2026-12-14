@@ -214,6 +214,27 @@ def configure_advanced_settings(settings):
     settings["download_pause_min_seconds"] = int(Prompt.ask("Pausa mínima entre descargas (segundos)", default=str(settings.get("download_pause_min_seconds", 15))))
     settings["download_pause_max_seconds"] = int(Prompt.ask("Pausa máxima entre descargas (segundos)", default=str(settings.get("download_pause_max_seconds", 45))))
     settings["minimum_channel_check_interval_seconds"] = int(Prompt.ask("Intervalo mínimo entre consultas a cada canal (segundos)", default=str(settings.get("minimum_channel_check_interval_seconds", 900))))
+    storage_limit = Prompt.ask(
+        "Límite máximo de biblioteca en GB (0 = sin límite)",
+        default=str(settings.get("storage_limit_gb") or 0),
+    ).strip()
+    settings["storage_limit_gb"] = float(storage_limit) if storage_limit and float(storage_limit) > 0 else None
+    settings["storage_warning_percent"] = int(Prompt.ask(
+        "Porcentaje para avisar antes del límite",
+        default=str(settings.get("storage_warning_percent", 85)),
+    ))
+    settings["minimum_free_space_gb"] = float(Prompt.ask(
+        "Espacio libre mínimo que debe quedar en el disco (GB)",
+        default=str(settings.get("minimum_free_space_gb", 1.0)),
+    ))
+    settings["backup_interval_hours"] = int(Prompt.ask(
+        "Frecuencia de copias de seguridad (horas)",
+        default=str(settings.get("backup_interval_hours", 24)),
+    ))
+    settings["backup_retention_days"] = int(Prompt.ask(
+        "Días que se conservarán las copias de seguridad",
+        default=str(settings.get("backup_retention_days", 14)),
+    ))
     
 
 
