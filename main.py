@@ -10,7 +10,7 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 from socialvault.config import load_settings
 from socialvault.database.database import Database
-from socialvault.database.models import Creator, Channel, QueueTask
+from socialvault.database.models import Creator, Channel, QueueTask, AuditLog
 from socialvault.utils.logger import configure_logging
 from socialvault.utils.validators import validate_channel_url
 from socialvault.services.file_manager import creator_directory
@@ -18,7 +18,7 @@ from socialvault.services.history_logger import HistoryLogger
 from socialvault.services.discord import DiscordNotifier
 from socialvault.services.discord_update_bot import YtDlpUpdateBot
 from socialvault.services.discord_control_bot import DiscordControlBot
-from socialvault.services.runtime_state import consume_system_action
+from socialvault.services.runtime_state import consume_system_action_details
 from socialvault.core.monitor import Monitor
 from socialvault.core.download_manager import DownloadManager
 from socialvault.core.queue_manager import QueueManager
@@ -66,6 +66,20 @@ def main():
     session = db.Session()
     notifier = DiscordNotifier(settings["discord_enabled"], mode=settings.get("discord_webhook_mode", "single"))
     operation_lock = threading.Lock()
+
+    def audit_system_action(request, result, details=""):
+        try:
+            with db.Session() as audit_session:
+                audit_session.add(AuditLog(
+                    actor_id=str(request.get("actor_id") or "system"),
+                    actor_name=str(request.get("actor_name") or "system")[:160],
+                    action=f"system:{request.get('action', 'unknown')}"[:100],
+                    result=result[:40],
+                    details=details[:2000] if details else None,
+                ))
+                audit_session.commit()
+        except Exception:
+            logger.exception("No se pudo guardar la auditoría de la operación del sistema.")
 
     def run_monitor(force=False):
         with operation_lock:
@@ -215,7 +229,8 @@ def main():
             with operation_lock:
                 processed = downloader.process_one()
             with db.Session() as operation_session:
-                system_action = consume_system_action(operation_session)
+                system_request = consume_system_action_details(operation_session)
+            system_action = system_request.get("action") if system_request else None
             if system_action in {"pause_10m", "restart", "update"}:
                 logger.warning("Operación de sistema solicitada: %s", system_action)
                 scheduler.shutdown()
@@ -229,7 +244,11 @@ def main():
                     web_thread.join(timeout=5)
                 session.close()
                 if system_action == "pause_10m":
+                    audit_system_action(system_request, "started", "Componentes detenidos durante 10 minutos.")
                     time.sleep(600)
+                    audit_system_action(system_request, "completed", "Fin de la parada temporal.")
+                elif system_action == "restart":
+                    audit_system_action(system_request, "restarting", "Reinicio ordenado del proceso.")
                 elif system_action == "update":
                     import subprocess
                     update_result = subprocess.run(
@@ -237,7 +256,10 @@ def main():
                         cwd=Path(__file__).parent,
                     )
                     if update_result.returncode != 0:
+                        audit_system_action(system_request, "failed", "La actualización falló; se restauró el commit anterior.")
                         logger.error("La actualización falló; se reiniciará la versión anterior.")
+                    else:
+                        audit_system_action(system_request, "completed", "Actualización y pruebas completadas.")
                         notifier.send(
                             "**SocialVault — actualización fallida**\n"
                             "Se ha restaurado la versión anterior. Revisa los logs.",
