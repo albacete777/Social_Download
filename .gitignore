@@ -29,4 +29,5 @@ config/ytdlp_update_state.json
 cookies/
 cookies*.txt
 cookie*.txt
+*cookie*.txt
 *.cookies
