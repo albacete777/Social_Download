@@ -80,6 +80,14 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         raise ConfigError("download_mountpoint debe ser una ruta o null.")
     if not isinstance(result["minimum_free_space_gb"], (int, float)) or result["minimum_free_space_gb"] < 0:
         raise ConfigError("minimum_free_space_gb debe ser un número >= 0.")
+    if result["storage_limit_gb"] is not None and float(result["storage_limit_gb"]) <= 0:
+        raise ConfigError("storage_limit_gb debe ser positivo o null.")
+    if type(result["storage_warning_percent"]) is not int or not 1 <= result["storage_warning_percent"] <= 100:
+        raise ConfigError("storage_warning_percent debe estar entre 1 y 100.")
+    if type(result["backup_interval_hours"]) is not int or result["backup_interval_hours"] < 1:
+        raise ConfigError("backup_interval_hours debe ser >= 1.")
+    if type(result["backup_retention_days"]) is not int or result["backup_retention_days"] < 1:
+        raise ConfigError("backup_retention_days debe ser >= 1.")
     if not isinstance(result["web_enabled"], bool):
         raise ConfigError("web_enabled debe ser booleano.")
     if not isinstance(result["web_host"], str) or not result["web_host"].strip():
