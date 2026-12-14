@@ -68,7 +68,7 @@ def main() -> int:
             print(f"Actualización fallida: {exc}")
             if old_branch:
                 run("git", "checkout", "-f", old_branch, check=False)
-            run("git", "reset", "--hard", old_commit, check=False)
+            reset = run("git", "reset", "--hard", old_commit, check=False)
             restore_files(backup)
             rollback_requirements = backup / "requirements.freeze"
             rollback = subprocess.run(
@@ -79,6 +79,9 @@ def main() -> int:
                 print("ATENCIÓN: el código se restauró, pero no se pudieron reinstalar todas las dependencias anteriores.")
                 print(rollback.stderr[-3000:])
                 return 3
+            if reset.returncode:
+                print("ATENCIÓN: no se pudo restablecer el commit anterior; revisa el repositorio manualmente.")
+                return 4
             print("Se ha restaurado el commit y las dependencias anteriores.")
             return 1
 
