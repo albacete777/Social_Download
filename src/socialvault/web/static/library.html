@@ -157,7 +157,7 @@ function parseFolder(fileList){
   const item=grouped.get(key),url=URL.createObjectURL(file);objectUrls.push(url);
   if(file.name.toLowerCase()==="miniatura.jpg"){item.thumbnail_url=url;return;}
   item.media.push({name:file.name,kind:IMAGE_EXT.has(extension)?"image":"video",url});
-  const sidecar=metadata.get(file.webkitRelativePath.replace(/\.[^.]+$/,".json"));
+  const sidecar=metadata.get(file.webkitRelativePath.replace(/\.[^.]+$/,""));
   if(sidecar){sidecar.text().then(text=>{try{const data=JSON.parse(text);item.title=data.title||item.title;item.description=data.description||"";item.original_url=data.original_url||"";item.id=data.id||item.id;render()}catch(_){}})}
  });
  items=[...grouped.values()].sort((a,b)=>a.title.localeCompare(b.title));
