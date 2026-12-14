@@ -1,5 +1,6 @@
 from pathlib import Path
 import logging
+import re
 import shutil
 import tempfile
 
@@ -53,13 +54,14 @@ class YtDlpDownloader:
 
     def _media_candidates(self, staging: Path, post_id: str) -> list[Path]:
         clean_id = safe_filename(post_id, max_length=50)
-        return [
+        paths = [
             path for path in staging.rglob("*")
             if path.is_file()
             and path.suffix.lower() not in self.MEDIA_EXCLUDED
             and (clean_id in path.name or clean_id in path.parent.name)
             and path.stat().st_size > 0
         ]
+        return sorted(set(paths), key=lambda path: path.name)
 
     def download(
         self,
@@ -82,8 +84,7 @@ class YtDlpDownloader:
         }.get(platform)
         cookie_file = self.settings.get(cookie_setting) if cookie_setting else None
 
-        # Download into a private staging directory. Incomplete files never appear
-        # inside a publication folder and the final name is assigned only on success.
+        # Incomplete media stays in a private staging directory until validation.
         with tempfile.TemporaryDirectory(prefix=".socialvault-", dir=base_destination) as temp:
             staging = Path(temp)
             opts = {
@@ -110,7 +111,7 @@ class YtDlpDownloader:
             try:
                 with YoutubeDL(opts) as ydl:
                     info = ydl.extract_info(url, download=True)
-                    prepared = Path(ydl.prepare_filename(info))
+                    prepared = Path(ydl.prepare_filename(info)) if info else None
             except Exception as exc:
                 if _is_rate_limit_error(exc):
                     raise DownloadRateLimitError(
@@ -121,47 +122,62 @@ class YtDlpDownloader:
                 raise
 
             candidates = self._media_candidates(staging, post_id)
-            if prepared.is_file() and prepared.suffix.lower() not in self.MEDIA_EXCLUDED:
+            if prepared and prepared.is_file() and prepared.suffix.lower() not in self.MEDIA_EXCLUDED:
                 if prepared not in candidates:
                     candidates.insert(0, prepared)
             if not candidates:
-                raise RuntimeError("yt-dlp terminó sin producir un archivo multimedia verificable.")
+                raise RuntimeError("yt-dlp terminó sin producir archivos multimedia verificables.")
 
-            # Prefer the largest final media file if the extractor leaves auxiliary
-            # formats in staging; intermediate .part/.ytdl files are excluded.
-            source = max(candidates, key=lambda path: path.stat().st_size)
-            if source.stat().st_size <= 0:
-                raise RuntimeError("El archivo descargado está vacío.")
+            is_multi_media = bool(
+                info and (
+                    info.get("_type") == "multi_video"
+                    or (isinstance(info.get("entries"), list) and len(info["entries"]) > 1)
+                )
+            )
+            if not is_multi_media and len(candidates) > 1:
+                candidates = [max(candidates, key=lambda path: path.stat().st_size)]
 
             final_title = normalize_title((info or {}).get("title") or title) or post_id
             publication_dir = self._publication_folder(base_destination, final_title, post_id)
             publication_dir.mkdir(parents=True, exist_ok=True)
-            target = self._named_path(publication_dir, final_title, post_id, source.suffix)
+            final_files = []
 
-            digest = sha256_file(source)
-            if target.exists():
-                if target.is_file() and sha256_file(target) == digest:
-                    return {
-                        "path": str(target),
-                        "size_bytes": target.stat().st_size,
-                        "sha256": digest,
-                        "info": info,
-                    }
-                # Never overwrite different bytes belonging to an earlier file.
-                stem, suffix = target.stem, target.suffix
-                number = 2
-                while target.exists():
-                    target = publication_dir / f"{stem} ({number}){suffix}"
-                    number += 1
+            for index, source in enumerate(candidates, start=1):
+                if not source.is_file() or source.stat().st_size <= 0:
+                    continue
+                target = self._named_path(publication_dir, final_title, post_id, source.suffix)
+                if is_multi_media:
+                    target = target.with_name(f"{target.stem} ({index:02d}){target.suffix}")
+                digest = sha256_file(source)
 
-            shutil.move(str(source), str(target))
-            if not target.is_file() or target.stat().st_size <= 0:
-                raise RuntimeError("El archivo final no superó la comprobación de existencia y tamaño.")
+                if target.exists():
+                    if target.is_file() and sha256_file(target) == digest:
+                        final_files.append({
+                            "path": str(target), "size_bytes": target.stat().st_size, "sha256": digest,
+                        })
+                        continue
+                    stem, suffix = target.stem, target.suffix
+                    number = 2
+                    while target.exists():
+                        target = publication_dir / f"{stem} ({number}){suffix}"
+                        number += 1
 
-            final_digest = sha256_file(target)
+                shutil.move(str(source), str(target))
+                if not target.is_file() or target.stat().st_size <= 0:
+                    raise RuntimeError("Un archivo final no superó la comprobación de existencia y tamaño.")
+                final_files.append({
+                    "path": str(target), "size_bytes": target.stat().st_size,
+                    "sha256": sha256_file(target),
+                })
+
+            if not final_files:
+                raise RuntimeError("No quedó ningún archivo multimedia final válido.")
+
+            primary = final_files[0]
             return {
-                "path": str(target),
-                "size_bytes": target.stat().st_size,
-                "sha256": final_digest,
+                "path": primary["path"],
+                "size_bytes": primary["size_bytes"],
+                "sha256": primary["sha256"],
+                "files": final_files,
                 "info": info,
             }

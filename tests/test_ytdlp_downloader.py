@@ -27,12 +27,22 @@ class FakeYoutubeDL:
         return self.output
 
 
+class FakeCarouselYoutubeDL(FakeYoutubeDL):
+    def extract_info(self, url, download):
+        template = self.options["outtmpl"]
+        first = Path(template.replace("%(title).150B", "Carrusel").replace("[%(id)s]", "[post123_1]").replace("%(ext)s", "jpg"))
+        second = Path(template.replace("%(title).150B", "Carrusel").replace("[%(id)s]", "[post123_2]").replace("%(ext)s", "mp4"))
+        first.write_bytes(b"image one")
+        second.write_bytes(b"video two")
+        self.output = first
+        return {"id": "post123", "title": "Carrusel", "_type": "multi_video", "entries": [{}, {}]}
+
+
 def test_downloader_uses_extractor_title_and_publishes_only_final_named_file(tmp_path, monkeypatch):
     monkeypatch.setattr(ytdlp_downloader, "YoutubeDL", FakeYoutubeDL)
     result = ytdlp_downloader.YtDlpDownloader({}).download(
         "https://example.test/video", tmp_path, "post123", title="Título antiguo", platform="youtube"
     )
-
     final = Path(result["path"])
     assert final.exists()
     assert final.name == "Título_ correcto [post123].mp4"
@@ -49,10 +59,22 @@ def test_downloader_never_overwrites_different_existing_file(tmp_path, monkeypat
     folder.mkdir()
     original = folder / "Título_ correcto [post123].mp4"
     original.write_bytes(b"different existing bytes")
-
     result = ytdlp_downloader.YtDlpDownloader({}).download(
         "https://example.test/video", tmp_path, "post123", title="Título antiguo", platform="youtube"
     )
-
     assert Path(result["path"]).name == "Título_ correcto [post123] (2).mp4"
     assert original.read_bytes() == b"different existing bytes"
+
+
+def test_instagram_carousel_keeps_every_media_item_in_publication_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(ytdlp_downloader, "YoutubeDL", FakeCarouselYoutubeDL)
+    result = ytdlp_downloader.YtDlpDownloader({}).download(
+        "https://www.instagram.com/p/post123/", tmp_path, "post123", title="Carrusel", platform="instagram"
+    )
+    files = result["files"]
+    assert len(files) == 2
+    assert [Path(item["path"]).name for item in files] == [
+        "Carrusel [post123] (01).jpg",
+        "Carrusel [post123] (02).mp4",
+    ]
+    assert all(Path(item["path"]).exists() for item in files)

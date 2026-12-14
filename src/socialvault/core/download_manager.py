@@ -107,12 +107,27 @@ class DownloadManager:
             info = result.get("info") or {}
             post.title = normalize_title(info.get("title") or post.title)
             post.description = post.description or info.get("description")
-            metadata_path = Path(result["path"]).with_suffix(".json")
-            write_metadata(metadata_path, {
-                "id": post.original_id, "title": post.title, "description": post.description,
-                "webpage_url": post.url, "upload_date": post.published_at, "duration": post.duration,
-                "content_type": content_type,
-            }, creator.name, ch.url, post.platform, result)
+            media_files = result.get("files") or [{
+                "path": result["path"], "size_bytes": result["size_bytes"], "sha256": result["sha256"],
+            }]
+
+            for media in media_files:
+                media_path = Path(media["path"])
+                downloaded_item = result | media
+                write_metadata(
+                    media_path.with_suffix(".json"),
+                    {
+                        "id": post.original_id, "title": post.title, "description": post.description,
+                        "webpage_url": post.url, "upload_date": post.published_at, "duration": post.duration,
+                        "content_type": content_type,
+                    },
+                    creator.name, ch.url, post.platform, downloaded_item,
+                )
+                self.session.add(Download(
+                    post_id=post.id, path=str(media_path), sha256=media["sha256"],
+                    size_bytes=media["size_bytes"], status="DOWNLOADED",
+                ))
+
             if post.platform == "instagram":
                 save_instagram_archive(Path(result["path"]).parent, {
                     "id": post.original_id, "title": post.title, "description": post.description,
@@ -121,16 +136,15 @@ class DownloadManager:
 
             post.status, task.status = "DOWNLOADED", "DONE"
             task.next_retry_at = None
-            self.session.add(Download(post_id=post.id, path=result["path"], sha256=result["sha256"],
-                                      size_bytes=result["size_bytes"], status="DOWNLOADED"))
             self.session.commit()
             history.log("SUCCESS", f"Descarga completada: {post.title or post.original_id}",
-                        f"Ruta: {result['path']} | Tamaño: {result['size_bytes']} bytes")
+                        f"Archivos: {len(media_files)} | Carpeta: {Path(result['path']).parent}")
 
             if self.notifier:
                 sent = self.notifier.send(
                     f"**SocialVault — descarga completada**\nCreador: {creator.name}\nPlataforma: {post.platform}\n"
-                    f"Publicación: {post.title or post.original_id}\nArchivo: {result['path']}\nEnlace: {post.url}",
+                    f"Publicación: {post.title or post.original_id}\nArchivos: {len(media_files)}\n"
+                    f"Carpeta: {Path(result['path']).parent}\nEnlace: {post.url}",
                     category="downloads")
                 if not sent:
                     self.logger.warning("Descarga correcta, pero no se pudo notificar a Discord: %s", post.original_id)
