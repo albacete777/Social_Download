@@ -119,14 +119,6 @@ def main():
         session.close()
         return
 
-    # Reorganiza medios dentro de la raíz configurada en settings.json.
-    migration = migrate_download_library(session, settings["download_dir"], logger)
-    if any(migration.values()):
-        logger.info(
-            "Migración de descargas: %s movidas, %s recuperadas, %s omitidas.",
-            migration["moved"], migration["recovered"], migration["skipped"],
-        )
-
     # Recupera tareas interrumpidas por un apagado o reinicio inesperado.
     QueueManager(session).recover()
 
@@ -134,8 +126,15 @@ def main():
         console.print("Buscando publicaciones disponibles en los perfiles registrados...")
         run_monitor()
 
-    # Primera exploración inmediata: no espera al primer intervalo de 5 minutos.
-    run_monitor()
+    # Primera exploración inmediata. También consulta la pestaña Shorts para
+    # marcar URLs existentes antes de ejecutar la migración de la biblioteca.
+    run_monitor(force=True)
+    migration = migrate_download_library(session, settings["download_dir"], logger)
+    if any(migration.values()):
+        logger.info(
+            "Migración de descargas: %s movidas, %s recuperadas, %s omitidas.",
+            migration["moved"], migration["recovered"], migration["skipped"],
+        )
     console.print(Panel("SocialVault iniciado. Ctrl+C para detener.", title="SocialVault"))
     def send_hourly_updates_report():
         # Sesión independiente para no compartir SQLAlchemy entre hilos.
