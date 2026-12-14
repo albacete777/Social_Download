@@ -132,6 +132,8 @@ class DownloadManager:
                     size_bytes=media["size_bytes"], status="DOWNLOADED",
                 ))
 
+            generate_thumbnail(Path(result["path"]).parent, result["path"], self.settings.get("ffmpeg_location"))
+
             if post.platform == "instagram":
                 save_instagram_archive(Path(result["path"]).parent, {
                     "id": post.original_id, "title": post.title, "description": post.description,
