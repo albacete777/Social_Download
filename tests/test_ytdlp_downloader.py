@@ -30,12 +30,12 @@ class FakeYoutubeDL:
 class FakeCarouselYoutubeDL(FakeYoutubeDL):
     def extract_info(self, url, download):
         template = self.options["outtmpl"]
-        first = Path(template.replace("%(title).150B", "Carrusel").replace("[%(id)s]", "[post123_1]").replace("%(ext)s", "jpg"))
-        second = Path(template.replace("%(title).150B", "Carrusel").replace("[%(id)s]", "[post123_2]").replace("%(ext)s", "mp4"))
+        first = Path(template.replace("%(title).150B", "Carrusel").replace("[%(id)s]", "[child-media-a]").replace("%(ext)s", "jpg"))
+        second = Path(template.replace("%(title).150B", "Carrusel").replace("[%(id)s]", "[child-media-b]").replace("%(ext)s", "mp4"))
         first.write_bytes(b"image one")
         second.write_bytes(b"video two")
         self.output = first
-        return {"id": "post123", "title": "Carrusel", "_type": "multi_video", "entries": [{}, {}]}
+        return {"id": "post123", "title": "Carrusel", "_type": "playlist", "entries": [{}, {}]}
 
 
 def test_downloader_uses_extractor_title_and_publishes_only_final_named_file(tmp_path, monkeypatch):
