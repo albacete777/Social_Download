@@ -85,7 +85,8 @@ def scan_library(root: str | Path) -> list[dict]:
                         })
 
                     title = metadata.get("title") or re.sub(r"\s+\[[^\]]+\]$", "", publication_dir.name)
-                    thumbnail_file = publication_dir / "miniatura.jpg"\n                    thumbnail = ("/media/" + quote(thumbnail_file.relative_to(library_root).as_posix(), safe="/")) if thumbnail_file.is_file() and _inside(thumbnail_file, library_root) else next((item["url"] for item in media if item["kind"] == "image"), None)
+                    thumbnail_file = publication_dir / "miniatura.jpg"
+                    thumbnail = ("/media/" + quote(thumbnail_file.relative_to(library_root).as_posix(), safe="/")) if thumbnail_file.is_file() and _inside(thumbnail_file, library_root) else next((item["url"] for item in media if item["kind"] == "image"), None)
                     publications.append({
                         "id": _publication_id(publication_dir.name, metadata),
                         "creator": creator_dir.name,
