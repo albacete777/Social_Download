@@ -35,3 +35,8 @@ El HTML portátil puede abrirse como archivo local y leer una carpeta selecciona
 ## Copias y almacenamiento
 
 Los backups programados incluyen SQLite y un ZIP de la configuración no secreta. .env, cookies y tokens nunca se incluyen. La protección de almacenamiento comprueba el montaje externo, el espacio libre y el límite de biblioteca antes de iniciar una nueva descarga.
+
+
+## Restauración de copias
+
+La restauración es una operación offline y explícita. Verifica la integridad SQLite y el contenido del ZIP, limita los archivos de configuración a `settings.json` y `channels.txt`, excluye secretos y conserva una copia previa de la base de datos y configuración.
