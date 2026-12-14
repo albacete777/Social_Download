@@ -19,10 +19,18 @@ def creator_directory(name: str) -> Path:
     return path
 
 
-def download_directory(root: str | Path, creator_name: str, platform: str) -> Path:
-    """Devuelve la carpeta de vídeos para un creador dentro de la raíz configurada."""
+def download_directory(
+    root: str | Path,
+    creator_name: str,
+    platform: str,
+    content_type: str | None = None,
+) -> Path:
+    """Devuelve el directorio de medios dentro de la raíz configurada por el usuario."""
     if platform not in SUPPORTED_PLATFORMS:
         raise ValueError(f"Plataforma no admitida: {platform}")
-    destination = Path(root).expanduser() / safe_filename(creator_name) / platform / "videos"
+    folder = "videos"
+    if platform == "youtube" and content_type == "shorts":
+        folder = "shorts"
+    destination = Path(root).expanduser() / safe_filename(creator_name) / platform / folder
     destination.mkdir(parents=True, exist_ok=True)
     return destination
