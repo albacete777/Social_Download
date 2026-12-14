@@ -41,8 +41,9 @@ def _format_wait(seconds):
 
 
 class DownloadManager:
-    def __init__(self, session, settings, logger, notifier=None):
+    def __init__(self, session, settings, logger, notifier=None, session_factory=None):
         self.session, self.settings, self.logger, self.notifier = session, settings, logger, notifier
+        self.session_factory = session_factory
         self.rate_guard = RateLimitGuard(backoff=settings.get("rate_limit_backoff_seconds"))
         self.storage_guard = StorageGuard(settings)
         self._storage_warning_active = False
@@ -97,7 +98,7 @@ class DownloadManager:
             return True
 
         creator = ch.creator
-        history = HistoryLogger(creator_directory(creator.name))
+        history = HistoryLogger(creator_directory(creator.name), self.session_factory, actor_name=creator.name)
         root = self.settings.get("download_dir", "downloads")
         storage = self.storage_guard.check(root)
         if storage.warning:
