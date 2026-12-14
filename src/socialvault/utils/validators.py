@@ -8,6 +8,11 @@ PLATFORM_DOMAINS = {
     "instagram": {"instagram.com", "www.instagram.com"},
     "tiktok": {"tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"},
 }
+_WINDOWS_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
 
 
 def detect_platform(url: str) -> str:
@@ -34,7 +39,7 @@ def validate_channel_url(url: str) -> tuple[str, str]:
 
 
 def normalize_title(value: str | None) -> str | None:
-    """Decodifica entidades HTML y normaliza texto antes de crear nombres."""
+    """Decode HTML entities and normalize Unicode without losing valid title text."""
     if value is None:
         return None
     text = html.unescape(str(value))
@@ -44,7 +49,14 @@ def normalize_title(value: str | None) -> str | None:
 
 
 def safe_filename(value: str, max_length: int = 120) -> str:
+    """Create a portable single path component while preserving readable Unicode."""
     value = normalize_title(value) or ""
-    # La expresión solo elimina controles ASCII reales, no texto literal como x69.
-    value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value).strip(" .")
-    return (value or "sin_titulo")[:max_length]
+    value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value)
+    value = re.sub(r"\s+", " ", value).strip(" .")
+    value = value[:max(1, int(max_length))].rstrip(" .")
+    if not value:
+        value = "sin_titulo"
+    # Windows reserves these device names even when they have an extension.
+    if value.split(".", 1)[0].upper() in _WINDOWS_RESERVED:
+        value = f"_{value}"
+    return value

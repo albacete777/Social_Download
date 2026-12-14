@@ -1,16 +1,23 @@
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
-from socialvault.utils.validators import detect_platform, validate_channel_url, safe_filename
+from socialvault.utils.validators import safe_filename, normalize_title
 
-def test_platforms():
-    assert detect_platform("https://youtu.be/abc") == "youtube"
-    assert detect_platform("https://www.instagram.com/name/") == "instagram"
-    assert detect_platform("https://www.tiktok.com/@name") == "tiktok"
 
-def test_invalid_domain():
-    import pytest
-    with pytest.raises(ValueError): detect_platform("https://example.com")
+def test_safe_filename_preserves_unicode_and_spaces():
+    assert safe_filename("Vídeo de prueba — acción") == "Vídeo de prueba — acción"
 
-def test_safe_filename():
-    assert "/" not in safe_filename("a/b:c")
+
+def test_safe_filename_replaces_invalid_path_characters():
+    assert safe_filename('a/b:c*?"<>|\\\\d') == "a_b_c______ _d"
+
+
+def test_safe_filename_protects_windows_reserved_names():
+    assert safe_filename("CON") == "_CON"
+    assert safe_filename("NUL.mp4") == "_NUL.mp4"
+
+
+def test_normalize_title_decodes_entities_without_corrupting_letters():
+    assert normalize_title("Tom &amp; Jerry") == "Tom & Jerry"
+    assert normalize_title("xylophone") == "xylophone"

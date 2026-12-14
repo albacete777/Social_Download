@@ -8,9 +8,9 @@ from dotenv import load_dotenv
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 from socialvault.config import load_settings
 from socialvault.database.database import Database
-from socialvault.database.models import Creator, Channel, Download, Post
+from socialvault.database.models import Creator, Channel
 from socialvault.utils.logger import configure_logging
-from socialvault.utils.validators import validate_channel_url, normalize_title
+from socialvault.utils.validators import validate_channel_url
 from socialvault.services.file_manager import creator_directory
 from socialvault.services.history_logger import HistoryLogger
 from socialvault.services.discord import DiscordNotifier
@@ -20,9 +20,7 @@ from socialvault.core.download_manager import DownloadManager
 from socialvault.core.queue_manager import QueueManager
 from socialvault.core.scheduler import Scheduler
 from socialvault.services.statistics import collect_stats, format_updates_report
-from socialvault.services.library_migration import migrate_download_library
 from socialvault.services.backup import create_backup
-from socialvault.services.file_renamer import rename_download
 
 console = Console()
 
@@ -35,17 +33,13 @@ def add_channel(session, creator_name, url):
         session.add(creator)
         session.flush()
         creator_directory(creator_name)
-        HistoryLogger(creator_directory(creator_name)).log(
-            "INFO", f"Creador registrado: {creator_name}"
-        )
+        HistoryLogger(creator_directory(creator_name)).log("INFO", f"Creador registrado: {creator_name}")
     if session.scalar(select(Channel).where(Channel.platform == platform, Channel.url == url)):
         raise ValueError("Ese canal ya está registrado.")
     channel = Channel(creator_id=creator.id, platform=platform, url=url)
     session.add(channel)
     session.commit()
-    HistoryLogger(creator_directory(creator_name)).log(
-        "INFO", f"Canal añadido: {url}", f"Plataforma: {platform}"
-    )
+    HistoryLogger(creator_directory(creator_name)).log("INFO", f"Canal añadido: {url}", f"Plataforma: {platform}")
 
 
 def main():
@@ -69,8 +63,6 @@ def main():
     operation_lock = threading.Lock()
 
     def run_monitor(force=False):
-        # Cada ejecución del monitor usa su propia sesión: SQLAlchemy Session no
-        # debe compartirse entre el hilo del scheduler y el hilo de descargas.
         with operation_lock:
             with db.Session() as scan_session:
                 Monitor(scan_session, logger, settings).check_all(force=force)
@@ -105,9 +97,9 @@ def main():
 
     if args.statistics or args.status:
         stats = collect_stats(session)
-        table = Table(title="SocialVault — estadísticas")
-        table.add_column("Métrica")
-        table.add_column("Valor", justify="right")
+        table = Table(title="SocialVault — estado de la cola")
+        table.add_column("Estado")
+        table.add_column("Cantidad", justify="right")
         for key, value in stats.items():
             table.add_row(key, str(value))
         console.print(table)
@@ -119,60 +111,43 @@ def main():
         session.close()
         return
 
-    # Recupera tareas interrumpidas por un apagado o reinicio inesperado.
     QueueManager(session).recover()
-
     if args.download_history:
         console.print("Buscando publicaciones disponibles en los perfiles registrados...")
         run_monitor()
-
-    # Primera exploración inmediata con los intervalos normales.
     run_monitor()
 
-    # Actualiza específicamente la clasificación de Shorts en canales YouTube,
-    # incluso si el intervalo normal de monitorización aún no ha vencido.
+    # Update YouTube Shorts classification on every startup, without any
+    # filesystem migration or automatic movement of previously downloaded files.
     with operation_lock:
         with db.Session() as shorts_session:
             shorts_monitor = Monitor(shorts_session, logger, settings)
             youtube_channels = list(shorts_session.scalars(
-                select(Channel).where(
-                    Channel.active.is_(True),
-                    Channel.platform == "youtube",
-                )
+                select(Channel).where(Channel.active.is_(True), Channel.platform == "youtube")
             ))
             for youtube_channel in youtube_channels:
                 try:
                     shorts_monitor.check_channel(youtube_channel)
                 except Exception:
-                    logger.exception(
-                        "No se pudo actualizar la clasificación de Shorts de %s",
-                        youtube_channel.url,
-                    )
+                    logger.exception("No se pudo actualizar la clasificación de Shorts de %s", youtube_channel.url)
                     shorts_session.rollback()
 
-    migration = migrate_download_library(session, settings["download_dir"], logger)
-    if any(migration.values()):
-        logger.info(
-            "Migración de descargas: %s movidas, %s recuperadas, %s omitidas.",
-            migration["moved"], migration["recovered"], migration["skipped"],
-        )
     console.print(Panel("SocialVault iniciado. Ctrl+C para detener.", title="SocialVault"))
+
     def send_hourly_updates_report():
-        # Sesión independiente para no compartir SQLAlchemy entre hilos.
         with db.Session() as report_session:
             report = format_updates_report(collect_stats(report_session))
         notifier.send(report, category="updates")
 
-    scheduler = Scheduler(
-        run_monitor,
-        settings["monitor_interval_seconds"],
-        updates_report=send_hourly_updates_report,
-    )
+    scheduler = Scheduler(run_monitor, settings["monitor_interval_seconds"],
+                          updates_report=send_hourly_updates_report)
     downloader = DownloadManager(session, settings, logger, notifier)
     scheduler.start()
     update_bot = None
     if settings.get("ytdlp_auto_update_check", True) and settings.get("discord_update_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN") and settings.get("discord_update_channel_id"):
-        update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"], settings.get("ytdlp_update_check_interval_seconds", 21600), operation_lock=operation_lock, update_hour=settings.get("ytdlp_update_hour", 3))
+        update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"],
+                                    settings.get("ytdlp_update_check_interval_seconds", 21600),
+                                    operation_lock=operation_lock, update_hour=settings.get("ytdlp_update_hour", 3))
         update_bot.start()
     stopping = False
 
