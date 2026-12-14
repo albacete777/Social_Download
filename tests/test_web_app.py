@@ -57,3 +57,35 @@ def test_web_api_hides_library_when_external_disk_is_not_mounted(tmp_path):
     assert health["storage_mounted"] is False
     assert health["library_available"] is False
     assert client.get("/api/library").json() == {"items": []}
+
+
+def test_web_library_includes_queue_status_without_media(tmp_path):
+    from socialvault.database.database import Database
+    from socialvault.database.models import Creator, Channel, Post, QueueTask
+
+    db = Database(f"sqlite:///{tmp_path/'queue-web.sqlite3'}")
+    db.initialize()
+    with db.Session() as session:
+        creator = Creator(name="Creator")
+        session.add(creator)
+        session.flush()
+        channel = Channel(creator_id=creator.id, platform="instagram", url="https://instagram.com/creator/")
+        session.add(channel)
+        session.flush()
+        post = Post(
+            platform="instagram", channel_id=channel.id, original_id="post123",
+            title="Pending carousel", url="https://instagram.com/p/post123/",
+            content_type="publicaciones",
+        )
+        session.add(post)
+        session.flush()
+        session.add(QueueTask(post_id=post.id, status="RETRY_WAIT", error="Temporary failure"))
+        session.commit()
+
+    client = TestClient(create_app(tmp_path, session_factory=db.Session))
+    items = client.get("/api/library").json()["items"]
+    assert len(items) == 1
+    assert items[0]["title"] == "Pending carousel"
+    assert items[0]["status"] == "RETRY_WAIT"
+    assert items[0]["error"] == "Temporary failure"
+    assert items[0]["media"] == []
