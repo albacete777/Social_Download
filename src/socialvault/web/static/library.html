@@ -19,7 +19,7 @@ main{padding:25px clamp(16px,3vw,42px);min-width:0}.hero{display:flex;align-item
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px}.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;cursor:pointer;transition:transform .15s,border-color .15s}.card:hover{transform:translateY(-2px);border-color:#6577d9}
 .thumb{aspect-ratio:16/10;background:#242a35;display:grid;place-items:center;overflow:hidden}.thumb img,.thumb video{width:100%;height:100%;object-fit:cover}.card-info{padding:12px 13px}.card-title{font-weight:650;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.meta{font-size:12px;color:var(--muted);margin-top:7px}
 .empty{border:1px dashed #414957;border-radius:var(--radius);padding:48px 20px;text-align:center;color:var(--muted);max-width:720px;margin:35px auto}.empty h2{color:var(--text)}
-#player{position:fixed;inset:0;background:#050608ed;z-index:20;display:none;align-items:center;justify-content:center;padding:24px}.player-box{width:min(1100px,100%);max-height:92vh;background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:auto;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,.8fr)}.player-media{background:#050608;display:grid;place-items:center;min-height:300px}.player-media video,.player-media img{max-width:100%;max-height:82vh}.player-info{padding:24px}.player-info h2{margin-top:32px}.close{float:right}.media-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.media-list button{font-size:12px}
+#player{position:fixed;inset:0;background:#050608ed;z-index:20;display:none;align-items:center;justify-content:center;padding:24px}.player-box{width:min(1100px,100%);max-height:92vh;background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:auto;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,.8fr)}.player-media{background:#050608;display:grid;place-items:center;min-height:300px}.player-media video,.player-media img{max-width:100%;max-height:82vh}.player-info{padding:24px}.player-info h2{margin-top:32px}.close{float:right}.media-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.media-list button{font-size:12px}.player-nav{display:flex;gap:8px;margin-top:18px}.player-nav button{flex:1}.mode-tiktok #player .player-box{grid-template-columns:minmax(0,1fr) 300px}.mode-tiktok #player .player-media video{height:82vh;max-width:100%;aspect-ratio:9/16;object-fit:contain}
 #folderInput{display:none}.pill{font-size:11px;border:1px solid var(--line);padding:3px 8px;border-radius:999px;color:var(--muted)}
 body.mode-tiktok .grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 body.mode-instagram .thumb{aspect-ratio:1/1}
@@ -71,14 +71,14 @@ body.mode-tiktok .thumb{aspect-ratio:9/14}
       <div class="muted" id="playerMeta"></div>
       <p id="playerDescription"></p>
       <a id="originalLink" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Abrir publicación original ↗</a>
-      <div class="media-list" id="mediaList"></div>
+      <div class="media-list" id="mediaList"></div>\n      <div class="player-nav"><button id="prevItem">← Anterior</button><button id="nextItem">Siguiente →</button></div>
     </div>
   </div>
 </div>
 <script>
 const VIDEO_EXT=new Set([".mp4",".m4v",".mov",".mkv",".webm",".avi"]);
 const IMAGE_EXT=new Set([".jpg",".jpeg",".png",".webp",".gif"]);
-let items=[],activePlatform="youtube",activeType="all",activeCreator="all",objectUrls=[];
+let items=[],visibleItems=[],activePlatform="youtube",activeType="all",activeCreator="all",objectUrls=[],currentIndex=-1;
 const $=id=>document.getElementById(id);
 function ext(name){return name.slice(name.lastIndexOf(".")).toLowerCase()}
 function releaseUrls(){objectUrls.forEach(URL.revokeObjectURL);objectUrls=[]}
@@ -111,7 +111,7 @@ function render(){
   .filter(item=>activeType==="all"||item.content_type===activeType)
   .filter(item=>activeCreator==="all"||item.creator===activeCreator)
   .filter(item=>!q||[item.title,item.creator,item.description,item.id].join(" ").toLocaleLowerCase().includes(q));
- $("count").textContent=filtered.length+" publicaciones";
+ visibleItems=filtered;\n $("count").textContent=filtered.length+" publicaciones";
  const creators=[...new Set(items.filter(i=>i.platform===activePlatform).map(i=>i.creator))].sort();
  $("creatorFilters").replaceChildren();
  const all=document.createElement("button");all.textContent="Todos los creadores";all.classList.toggle("active",activeCreator==="all");all.onclick=()=>{activeCreator="all";render()};$("creatorFilters").append(all);
@@ -169,7 +169,21 @@ $("folderInput").addEventListener("change",event=>{if(event.target.files?.length
 $("search").addEventListener("input",render);
 $("platformNav").addEventListener("click",event=>{const button=event.target.closest("[data-platform]");if(!button)return;activePlatform=button.dataset.platform;activeType="all";activeCreator="all";render()});
 $("typeNav").addEventListener("click",event=>{const button=event.target.closest("[data-type]");if(!button||button.hidden)return;activeType=button.dataset.type;render()});
+function moveItem(delta){
+ if(!visibleItems.length)return;
+ const next=currentIndex+delta;
+ if(next<0||next>=visibleItems.length)return;
+ openItem(visibleItems[next]);
+}
+$("prevItem").onclick=()=>moveItem(-1);
+$("nextItem").onclick=()=>moveItem(1);
 $("closePlayer").onclick=()=>$("player").style.display="none";
+document.addEventListener("keydown",event=>{
+ if($("player").style.display!=="flex")return;
+ if(event.key==="Escape")$("player").style.display="none";
+ if(event.key==="ArrowRight"||event.key==="ArrowDown")moveItem(1);
+ if(event.key==="ArrowLeft"||event.key==="ArrowUp")moveItem(-1);
+});
 $("player").addEventListener("click",event=>{if(event.target===$("player"))$("player").style.display="none"});
 async function loadServerLibrary(){
  try{
