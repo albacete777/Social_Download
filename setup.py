@@ -143,6 +143,32 @@ def configure_control_bot(settings):
     console.print("[green]Bot de control configurado. El token se guarda únicamente en .env.[/green]")
 
 
+def configure_web_library(settings):
+    """Configure the embedded browser library and protect non-local binding."""
+    settings["web_enabled"] = Confirm.ask("¿Activar la biblioteca web de SocialVault?", default=True)
+    if not settings["web_enabled"]:
+        return
+    settings["web_port"] = int(Prompt.ask("Puerto de la biblioteca web", default=str(settings.get("web_port", 8765))))
+    access = Prompt.ask(
+        "Acceso web",
+        choices=["local", "network"],
+        default="local",
+    )
+    if access == "local":
+        settings["web_host"] = "127.0.0.1"
+        _save_env({"SOCIALVAULT_WEB_TOKEN": ""})
+        console.print("[green]La web solo será accesible desde la propia Raspberry Pi.[/green]")
+    else:
+        settings["web_host"] = "0.0.0.0"
+        token = Prompt.ask("Contraseña/token de acceso remoto", password=True).strip()
+        if len(token) < 16:
+            settings["web_host"] = "127.0.0.1"
+            console.print("[yellow]Token demasiado corto. Se mantiene el acceso local.[/yellow]")
+        else:
+            _save_env({"SOCIALVAULT_WEB_TOKEN": token})
+            console.print("[yellow]El acceso remoto debe utilizar HTTPS o una VPN privada; no expongas el puerto directamente a Internet.[/yellow]")
+
+
 def configure_advanced_settings(settings):
     if Confirm.ask("¿Usar cookies de tu propia sesión de YouTube? (opcional)", default=False):
         cookie_path = Path(Prompt.ask("Ruta al archivo cookies.txt de Netscape").strip()).expanduser()
@@ -211,6 +237,7 @@ def main():
     choose_download_directory(settings)
     configure_discord(settings)
     configure_control_bot(settings)
+    configure_web_library(settings)
     configure_advanced_settings(settings)
     save_settings(settings)
 
