@@ -78,3 +78,19 @@ def test_instagram_carousel_keeps_every_media_item_in_publication_folder(tmp_pat
         "Carrusel [post123] (02).mp4",
     ]
     assert all(Path(item["path"]).exists() for item in files)
+
+
+def test_downloader_refuses_to_create_destination_when_usb_is_missing(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(
+        ytdlp_downloader,
+        "storage_mount_error",
+        lambda root, settings: "El almacenamiento externo no está montado.",
+    )
+    destination = tmp_path / "usb" / "Creator" / "youtube" / "videos"
+    with pytest.raises(RuntimeError, match="no está montado"):
+        ytdlp_downloader.YtDlpDownloader({"require_download_mount": True}).download(
+            "https://example.test/video", destination, "post123", title="Title", platform="youtube"
+        )
+    assert not destination.exists()
