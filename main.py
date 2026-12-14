@@ -205,16 +205,25 @@ def main():
             web_thread = threading.Thread(target=web_server.run, name="socialvault-web", daemon=True)
             web_thread.start()
             logger.info("Biblioteca web disponible en http://%s:%s", host, settings.get("web_port", 8765))
-    update_bot = None
-    if settings.get("ytdlp_auto_update_check", True) and settings.get("discord_update_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN") and settings.get("discord_update_channel_id"):
-        update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"],
-                                    settings.get("ytdlp_update_check_interval_seconds", 21600),
-                                    operation_lock=operation_lock, update_hour=settings.get("ytdlp_update_hour", 3))
-        update_bot.start()
     control_bot = None
     if settings.get("discord_control_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN"):
         control_bot = DiscordControlBot(os.getenv("DISCORD_BOT_TOKEN"), db.Session, settings)
+
+    update_bot = None
+    if settings.get("ytdlp_auto_update_check", True) and settings.get("discord_update_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN") and settings.get("discord_update_channel_id"):
+        update_bot = YtDlpUpdateBot(
+            os.getenv("DISCORD_BOT_TOKEN"),
+            settings["discord_update_channel_id"],
+            settings.get("ytdlp_update_check_interval_seconds", 21600),
+            operation_lock=operation_lock,
+            update_hour=settings.get("ytdlp_update_hour", 3),
+            shared_client=control_bot.client if control_bot else None,
+        )
+
+    if control_bot:
         control_bot.start()
+    if update_bot:
+        update_bot.start()
     stopping = False
 
     def stop(*_):
