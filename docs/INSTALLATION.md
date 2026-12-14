@@ -118,3 +118,18 @@ python main.py --backup
 
 - Windows: .\.venv\Scripts\python.exe -m pip install --upgrade yt-dlp
 - macOS/Linux: .venv/bin/python -m pip install --upgrade yt-dlp
+
+
+## Restaurar una copia de seguridad
+
+La restauración es manual y requiere detener SocialVault. No elimina ni modifica los archivos multimedia de la biblioteca.
+
+Linux / Raspberry Pi:
+
+~~~bash
+systemctl --user stop socialvault.service
+.venv/bin/python scripts/restore_backup.py backups/socialvault-FECHA.sqlite3
+systemctl --user start socialvault.service
+~~~
+
+El instalador solicita escribir `RESTAURAR` antes de continuar. Si existe un ZIP `.config.zip` con el mismo nombre base, también restaura `settings.json` y `channels.txt`. Nunca restaura `.env`, cookies ni tokens. La base de datos anterior se conserva con el sufijo `.pre-restore-` para poder volver atrás.
