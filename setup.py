@@ -107,6 +107,42 @@ def configure_discord(settings):
             console.print("[yellow]Token o ID inválido; los avisos automáticos quedan desactivados.[/yellow]")
 
 
+def configure_control_bot(settings):
+    """Configure slash commands separately from optional webhook notifications."""
+    if not Confirm.ask("¿Activar el bot de control de SocialVault en Discord?", default=bool(settings.get("discord_control_bot_enabled"))):
+        settings["discord_control_bot_enabled"] = False
+        return
+
+    token = Prompt.ask("Token del bot de Discord", password=True).strip()
+    if not token:
+        settings["discord_control_bot_enabled"] = False
+        console.print("[yellow]No se indicó token; el bot de control queda desactivado.[/yellow]")
+        return
+
+    admin_id = Prompt.ask("Tu ID de usuario de Discord (administrador)").strip()
+    if not admin_id.isdigit():
+        settings["discord_control_bot_enabled"] = False
+        console.print("[yellow]ID no válido; el bot de control queda desactivado.[/yellow]")
+        return
+
+    _save_env({"DISCORD_BOT_TOKEN": token})
+    settings["discord_control_bot_enabled"] = True
+    settings["discord_admin_user_ids"] = [admin_id]
+    permissions = {}
+    for key, label in (
+        ("queue_control", "controlar la cola"),
+        ("system_control", "parar, reiniciar y actualizar"),
+        ("view", "consultar estado, cola y errores"),
+    ):
+        raw = Prompt.ask(
+            f"IDs de roles autorizados para {label} (separados por comas; vacío = solo tú)",
+            default="",
+        ).strip()
+        permissions[key] = [item.strip() for item in raw.split(",") if item.strip().isdigit()]
+    settings["discord_role_permissions"] = permissions
+    console.print("[green]Bot de control configurado. El token se guarda únicamente en .env.[/green]")
+
+
 def configure_advanced_settings(settings):
     if Confirm.ask("¿Usar cookies de tu propia sesión de YouTube? (opcional)", default=False):
         cookie_path = Path(Prompt.ask("Ruta al archivo cookies.txt de Netscape").strip()).expanduser()

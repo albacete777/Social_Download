@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PRESERVED = ("config/settings.json", "config/channels.txt", ".env")
+
+
+def run(*args, check=True):
+    return subprocess.run(args, cwd=ROOT, check=check, text=True, capture_output=True)
+
+
+def restore_files(backup: Path):
+    for relative in PRESERVED:
+        source = backup / relative
+        target = ROOT / relative
+        if source.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        elif relative == ".env" and target.exists():
+            target.unlink()
+
+
+def main() -> int:
+    python = sys.executable
+    old_branch = run("git", "branch", "--show-current").stdout.strip()
+    old_commit = run("git", "rev-parse", "HEAD").stdout.strip()
+
+    dirty = run("git", "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+    allowed = {f" M {path}" for path in PRESERVED}
+    unexpected = [line for line in dirty if line not in allowed]
+    if unexpected:
+        print("Actualización cancelada: hay cambios locales fuera de la configuración:")
+        print("\n".join(unexpected))
+        return 2
+
+    with tempfile.TemporaryDirectory(prefix="socialvault-update-") as temp:
+        backup = Path(temp)
+        for relative in PRESERVED:
+            source = ROOT / relative
+            if source.exists():
+                target = backup / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+
+        try:
+            run("git", "fetch", "origin", "main")
+            run("git", "checkout", "main")
+            run("git", "reset", "--hard", "FETCH_HEAD")
+            run(python, "-m", "pip", "install", "-r", "requirements.txt")
+            restore_files(backup)
+            tests = subprocess.run([python, "-m", "pytest", "-q"], cwd=ROOT)
+            if tests.returncode:
+                raise RuntimeError("La suite de pruebas no ha superado la actualización.")
+            print("Actualización completada y pruebas superadas.")
+            return 0
+        except Exception as exc:
+            print(f"Actualización fallida: {exc}")
+            run("git", "reset", "--hard", old_commit, check=False)
+            if old_branch:
+                run("git", "checkout", old_branch, check=False)
+            restore_files(backup)
+            subprocess.run([python, "-m", "pip", "install", "-r", "requirements.txt"], cwd=ROOT)
+            print("Se ha restaurado el commit anterior.")
+            return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

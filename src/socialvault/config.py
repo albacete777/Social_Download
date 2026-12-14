@@ -11,7 +11,7 @@ DEFAULTS = {
     "download_retry_backoff_seconds": [300, 900, 1800, 2700, 3600, 4500, 5400, 6300, 7200],
     "download_retry_max_attempts": 0,
     "max_retries": 0, "download_profile_pictures": False,
-    "discord_enabled": False, "discord_webhook_mode": "single", "log_level": "INFO",
+    "discord_enabled": False, "discord_webhook_mode": "single", "log_level": "INFO",\n    "discord_control_bot_enabled": False, "discord_admin_user_ids": [],\n    "discord_role_permissions": {"queue_control": [], "system_control": [], "view": []},
     "youtube_cookies_file": None, "instagram_cookies_file": None, "ytdlp_auto_update_check": True,
     "ytdlp_update_check_interval_seconds": 21600, "discord_update_bot_enabled": False,
     "discord_update_channel_id": None, "ytdlp_update_hour": 3,
@@ -46,7 +46,7 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         raise ConfigError("download_dir debe ser una ruta no vacía.")
     if not isinstance(result["ytdlp_options"], dict):
         raise ConfigError("ytdlp_options debe ser un objeto.")
-    if result["discord_webhook_mode"] not in {"single", "separate"}:
+    if not isinstance(result["discord_admin_user_ids"], list):\n        raise ConfigError("discord_admin_user_ids debe ser una lista.")\n    if not isinstance(result["discord_role_permissions"], dict):\n        raise ConfigError("discord_role_permissions debe ser un objeto.")\n    for permission in ("queue_control", "system_control", "view"):\n        roles = result["discord_role_permissions"].get(permission, [])\n        if not isinstance(roles, list) or any(not str(role).isdigit() for role in roles):\n            raise ConfigError(f"Los roles de Discord para {permission} deben ser IDs numéricos.")\n    if result["discord_webhook_mode"] not in {"single", "separate"}:
         raise ConfigError("discord_webhook_mode debe ser single o separate.")
     if not isinstance(result["download_retry_backoff_seconds"], list) or not result["download_retry_backoff_seconds"] or any(type(x) is not int or x < 1 for x in result["download_retry_backoff_seconds"]):
         raise ConfigError("download_retry_backoff_seconds debe ser una lista de enteros positivos.")

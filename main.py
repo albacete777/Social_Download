@@ -14,7 +14,7 @@ from socialvault.utils.validators import validate_channel_url
 from socialvault.services.file_manager import creator_directory
 from socialvault.services.history_logger import HistoryLogger
 from socialvault.services.discord import DiscordNotifier
-from socialvault.services.discord_update_bot import YtDlpUpdateBot
+from socialvault.services.discord_update_bot import YtDlpUpdateBot\nfrom socialvault.services.discord_control_bot import DiscordControlBot\nfrom socialvault.services.runtime_state import consume_system_action
 from socialvault.core.monitor import Monitor
 from socialvault.core.download_manager import DownloadManager
 from socialvault.core.queue_manager import QueueManager
