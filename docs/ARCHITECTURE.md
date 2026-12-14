@@ -18,7 +18,7 @@ Post.content_type registra la clasificación:
 
 ## Descarga segura
 
-yt-dlp descarga dentro de un directorio temporal privado bajo la carpeta de contenido. SocialVault valida todos los archivos y sus SHA-256 en staging; después publica la carpeta completa con un cambio atómico de directorio. Los archivos finales existentes no se sobrescriben con bytes diferentes. Las publicaciones de varios elementos conservan cada elemento multimedia que entregue el extractor.
+yt-dlp descarga dentro de un staging privado y persistente por publicación bajo la carpeta de contenido. Los fragmentos sobreviven a interrupciones para que yt-dlp pueda reanudarlos. SocialVault valida todos los archivos y sus SHA-256 en staging; después publica la carpeta completa con un cambio atómico de directorio y limpia el staging. Los archivos finales existentes no se sobrescriben con bytes diferentes. Las publicaciones de varios elementos conservan cada elemento multimedia que entregue el extractor.
 
 No hay migración automática de carpetas al iniciar. El escáner web es de solo lectura y no mueve ni borra originales.
 
