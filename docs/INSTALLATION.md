@@ -66,7 +66,7 @@ El asistente solicita:
 - Biblioteca web local o con acceso no local protegido por token.
 - Pausas, reintentos y opciones del extractor.
 
-Cuando la carpeta está bajo /media, /mnt o /run/media en Linux, SocialVault guarda el punto de montaje y detiene la cola si el disco no está conectado. Así evita escribir accidentalmente en la tarjeta SD.
+Cuando la carpeta está bajo /media, /mnt o /run/media en Linux, SocialVault guarda el punto de montaje real. Si el disco está desconectado durante la instalación, solicita la ruta esperada y no crea carpetas en la tarjeta SD. La cola se bloquea si el disco no está montado o la biblioteca no está dentro de él. Así evita escribir accidentalmente en la tarjeta SD.
 
 ## Biblioteca web
 
