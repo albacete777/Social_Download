@@ -245,6 +245,18 @@ def configure_advanced_settings(settings):
             console.print("[yellow]No se encontró el archivo; las cookies quedan desactivadas.[/yellow]")
     else:
         settings["youtube_cookies_file"] = None
+
+    if Confirm.ask("¿Usar cookies de tu propia sesión de Instagram? (opcional)", default=False):
+        cookie_path = Path(Prompt.ask("Ruta al archivo cookies.txt de Instagram").strip()).expanduser()
+        if cookie_path.is_file():
+            settings["instagram_cookies_file"] = str(cookie_path.resolve())
+            console.print("[green]Archivo de cookies de Instagram configurado.[/green]")
+        else:
+            settings["instagram_cookies_file"] = None
+            console.print("[yellow]No se encontró el archivo; las cookies de Instagram quedan desactivadas.[/yellow]")
+    else:
+        settings["instagram_cookies_file"] = None
+
     settings["ytdlp_auto_update_check"] = bool(settings.get("discord_update_bot_enabled")) and Confirm.ask("¿Detectar versiones nuevas y programar la actualización de madrugada?", default=True)
     settings["download_pause_min_seconds"] = int(Prompt.ask("Pausa mínima entre descargas (segundos)", default=str(settings.get("download_pause_min_seconds", 15))))
     settings["download_pause_max_seconds"] = int(Prompt.ask("Pausa máxima entre descargas (segundos)", default=str(settings.get("download_pause_max_seconds", 45))))
