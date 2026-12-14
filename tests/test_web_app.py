@@ -41,3 +41,10 @@ def test_remote_library_requires_configured_token(tmp_path):
     credentials = base64.b64encode(b"socialvault:a-long-test-token").decode()
     response = client.get("/", headers={"Authorization": f"Basic {credentials}"})
     assert response.status_code == 200
+
+
+def test_standalone_html_matches_served_library():
+    root = Path(__file__).parents[1]
+    standalone = (root / "SocialVault-Library.html").read_text(encoding="utf-8")
+    served = (root / "src/socialvault/web/static/library.html").read_text(encoding="utf-8")
+    assert standalone == served
