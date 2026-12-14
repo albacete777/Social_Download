@@ -34,6 +34,7 @@ class Post(Base):
     original_id: Mapped[str] = mapped_column(String(255))
     title: Mapped[str | None] = mapped_column(Text, nullable=True)
     url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     published_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
     duration: Mapped[int | None] = mapped_column(Integer, nullable=True)

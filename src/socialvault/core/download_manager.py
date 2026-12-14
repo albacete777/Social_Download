@@ -8,6 +8,7 @@ from ..services.file_manager import creator_directory, download_directory
 from ..services.metadata import write_metadata
 from ..services.instagram_archive import save_instagram_archive
 from ..services.rate_limit_guard import RateLimitGuard
+from ..services.content_classifier import classify_content_type
 from ..utils.validators import normalize_title
 
 
@@ -43,11 +44,8 @@ class DownloadManager:
     def process_one(self):
         if self.rate_guard.remaining():
             return False
-        # Reactiva únicamente los reintentos cuyo tiempo de espera ya ha vencido.
         now = datetime.now(timezone.utc)
-        retry_tasks = list(self.session.scalars(
-            select(QueueTask).where(QueueTask.status == "RETRY_WAIT")
-        ))
+        retry_tasks = list(self.session.scalars(select(QueueTask).where(QueueTask.status == "RETRY_WAIT")))
         reactivated = False
         for item in retry_tasks:
             retry_at = item.next_retry_at
@@ -63,7 +61,6 @@ class DownloadManager:
                     reactivated = True
         if reactivated:
             self.session.commit()
-        # Cuando vence el backoff por rate limit, reencola automáticamente las tareas pausadas.
         paused = list(self.session.scalars(select(QueueTask).where(QueueTask.status == "PAUSED")))
         for item in paused:
             paused_post = self.session.get(Post, item.post_id)
@@ -71,20 +68,14 @@ class DownloadManager:
                 item.status, paused_post.status = "QUEUED", "QUEUED"
         if paused:
             self.session.commit()
-        task = self.session.scalar(
-            select(QueueTask)
-            .where(QueueTask.status == "QUEUED")
-            .order_by(QueueTask.id)
-        )
+        task = self.session.scalar(select(QueueTask).where(QueueTask.status == "QUEUED").order_by(QueueTask.id))
         if not task:
             return False
 
-        task_id = task.id
-        post_id = task.post_id
+        task_id, post_id = task.id, task.post_id
         post = self.session.get(Post, post_id)
         if post is None:
-            task.status = "FAILED"
-            task.error = "La publicación asociada ya no existe."
+            task.status, task.error = "FAILED", "La publicación asociada ya no existe."
             self.session.commit()
             self.logger.error("Tarea %s sin publicación asociada.", task_id)
             return True
@@ -92,8 +83,7 @@ class DownloadManager:
         from ..database.models import Channel
         ch = self.session.get(Channel, post.channel_id)
         if ch is None:
-            task.status = "FAILED"
-            task.error = "El canal asociado ya no existe."
+            task.status, task.error = "FAILED", "El canal asociado ya no existe."
             self.session.commit()
             self.logger.error("Tarea %s sin canal asociado.", task_id)
             return True
@@ -103,148 +93,91 @@ class DownloadManager:
         task.status, post.status = "DOWNLOADING", "DOWNLOADING"
         task.attempts += 1
         self.session.commit()
-        history.log(
-            "DOWNLOAD",
-            f"Iniciando descarga: {post.title or post.original_id}",
-            f"Plataforma: {post.platform} | ID: {post.original_id} | URL: {post.url}",
-        )
+        history.log("DOWNLOAD", f"Iniciando descarga: {post.title or post.original_id}",
+                    f"Plataforma: {post.platform} | Tipo: {post.content_type or 'pendiente de clasificar'} | ID: {post.original_id} | URL: {post.url}")
 
         try:
             root = self.settings.get("download_dir", "downloads")
-            content_type = "shorts" if post.platform == "youtube" and "/shorts/" in str(post.url or "") else "videos"
+            content_type = post.content_type or classify_content_type(post.platform, post.url)
             destination = download_directory(root, creator.name, post.platform, content_type=content_type)
             result = YtDlpDownloader(self.settings).download(
                 post.url, destination, post.original_id, title=post.title, platform=post.platform
             )
             self.rate_guard.reset()
             info = result.get("info") or {}
-            post.title = normalize_title(post.title or info.get("title"))
+            post.title = normalize_title(info.get("title") or post.title)
             post.description = post.description or info.get("description")
             metadata_path = Path(result["path"]).with_suffix(".json")
-            write_metadata(
-                metadata_path,
-                {
-                    "id": post.original_id,
-                    "title": post.title,
-                    "description": post.description,
-                    "webpage_url": post.url,
-                    "upload_date": post.published_at,
-                    "duration": post.duration,
-                },
-                creator.name,
-                ch.url,
-                post.platform,
-                result,
-            )
+            write_metadata(metadata_path, {
+                "id": post.original_id, "title": post.title, "description": post.description,
+                "webpage_url": post.url, "upload_date": post.published_at, "duration": post.duration,
+                "content_type": content_type,
+            }, creator.name, ch.url, post.platform, result)
             if post.platform == "instagram":
-                save_instagram_archive(
-                    Path(result["path"]).parent,
-                    {
-                        "id": post.original_id,
-                        "title": post.title,
-                        "description": post.description,
-                        "webpage_url": post.url,
-                    },
-                    result,
-                )
+                save_instagram_archive(Path(result["path"]).parent, {
+                    "id": post.original_id, "title": post.title, "description": post.description,
+                    "webpage_url": post.url, "content_type": content_type,
+                }, result)
 
             post.status, task.status = "DOWNLOADED", "DONE"
             task.next_retry_at = None
-            self.session.add(
-                Download(
-                    post_id=post.id,
-                    path=result["path"],
-                    sha256=result["sha256"],
-                    size_bytes=result["size_bytes"],
-                    status="DOWNLOADED",
-                )
-            )
+            self.session.add(Download(post_id=post.id, path=result["path"], sha256=result["sha256"],
+                                      size_bytes=result["size_bytes"], status="DOWNLOADED"))
             self.session.commit()
-            history.log(
-                "SUCCESS",
-                f"Descarga completada: {post.title or post.original_id}",
-                f"Ruta: {result['path']} | Tamaño: {result['size_bytes']} bytes",
-            )
+            history.log("SUCCESS", f"Descarga completada: {post.title or post.original_id}",
+                        f"Ruta: {result['path']} | Tamaño: {result['size_bytes']} bytes")
 
             if self.notifier:
                 sent = self.notifier.send(
-                    f"**SocialVault — descarga completada**\n"
-                    f"Creador: {creator.name}\n"
-                    f"Plataforma: {post.platform}\n"
-                    f"Publicación: {post.title or post.original_id}\n"
-                    f"Archivo: {result['path']}\n"
-                    f"Enlace: {post.url}"
-                , category="downloads")
+                    f"**SocialVault — descarga completada**\nCreador: {creator.name}\nPlataforma: {post.platform}\n"
+                    f"Publicación: {post.title or post.original_id}\nArchivo: {result['path']}\nEnlace: {post.url}",
+                    category="downloads")
                 if not sent:
-                    self.logger.warning(
-                        "Descarga correcta, pero no se pudo notificar a Discord: %s",
-                        post.original_id,
-                    )
+                    self.logger.warning("Descarga correcta, pero no se pudo notificar a Discord: %s", post.original_id)
         except DownloadRateLimitError as exc:
             self.session.rollback()
             delay = self.rate_guard.register()
-            task = self.session.get(QueueTask, task_id)
-            post = self.session.get(Post, post_id)
-            task.status = "PAUSED"
-            task.error = str(exc)
+            task, post = self.session.get(QueueTask, task_id), self.session.get(Post, post_id)
+            task.status, task.error = "PAUSED", str(exc)
             post.status = "PAUSED"
             self.session.commit()
             history.log("ERROR", f"Descarga pausada por límite de la plataforma: {post.original_id}", str(exc))
             self.logger.warning("Descarga pausada por rate limit: %s", post.original_id)
             if self.notifier:
                 self.notifier.send(
-                    f"**SocialVault — cola pausada por límite**\n"
-                    f"Plataforma: {post.platform}\n"
-                    f"Creador: {creator.name}\n"
-                    f"Publicación: {post.title or post.original_id}\n"
-                    f"Motivo: {str(exc)[:900]}\n"
-                    f"Espera aplicada: {delay // 60} minutos. La cola se reanudará automáticamente.", category="alerts"
-                )
+                    f"**SocialVault — cola pausada por límite**\nPlataforma: {post.platform}\nCreador: {creator.name}\n"
+                    f"Publicación: {post.title or post.original_id}\nMotivo: {str(exc)[:900]}\n"
+                    f"Espera aplicada: {delay // 60} minutos. La cola se reanudará automáticamente.", category="alerts")
         except Exception as exc:
             self.session.rollback()
-            task = self.session.get(QueueTask, task_id)
-            post = self.session.get(Post, post_id)
+            task, post = self.session.get(QueueTask, task_id), self.session.get(Post, post_id)
             max_attempts = int(self.settings.get("download_retry_max_attempts", 0))
             will_retry = max_attempts == 0 or task.attempts < max_attempts
             delay = _retry_delay_seconds(task.attempts) if will_retry else 0
             retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay) if will_retry else None
-            task.status = "RETRY_WAIT" if will_retry else "FAILED"
-            task.next_retry_at = retry_at
-            task.error = str(exc)
+            task.status, task.next_retry_at, task.error = ("RETRY_WAIT" if will_retry else "FAILED"), retry_at, str(exc)
             post.status = "RETRY_WAIT" if will_retry else "FAILED"
             self.session.commit()
             if will_retry:
                 wait_text = _format_wait(delay)
                 retry_clock = retry_at.astimezone().strftime("%H:%M:%S")
-                warning = (
-                    f"No se ha podido descargar la publicación «{post.title or post.original_id}» "
-                    f"de {creator.name}. Intento {task.attempts}" + (f"/{max_attempts}" if max_attempts else "") + ". "
-                    f"Próximo reintento en {wait_text} (aprox. a las {retry_clock})."
-                )
+                warning = (f"No se ha podido descargar la publicación «{post.title or post.original_id}» de {creator.name}. "
+                           f"Intento {task.attempts}" + (f"/{max_attempts}" if max_attempts else "") +
+                           f". Próximo reintento en {wait_text} (aprox. a las {retry_clock}).")
                 history.log("ERROR", warning, str(exc))
                 self.logger.warning("%s Motivo: %s", warning, str(exc))
             else:
-                warning = (
-                    f"No se ha podido descargar la publicación «{post.title or post.original_id}» "
-                    f"de {creator.name}. Se han agotado los {max_attempts} intentos; "
-                    "no quedan reintentos automáticos."
-                )
+                warning = (f"No se ha podido descargar la publicación «{post.title or post.original_id}» de {creator.name}. "
+                           f"Se han agotado los {max_attempts} intentos; no quedan reintentos automáticos.")
                 history.log("ERROR", warning, str(exc))
                 self.logger.error("%s Motivo: %s", warning, str(exc))
             if self.notifier:
-                notice = (
-                    f"**SocialVault — advertencia de descarga**\n"
-                    f"Creador: {creator.name}\n"
-                    f"Plataforma: {post.platform}\n"
-                    f"Publicación: {post.title or post.original_id}\n"
-                    f"Enlace: {post.url}\n"
-                    f"Motivo: {str(exc)[:700]}\n"
-                )
+                notice = (f"**SocialVault — advertencia de descarga**\nCreador: {creator.name}\nPlataforma: {post.platform}\n"
+                          f"Publicación: {post.title or post.original_id}\nEnlace: {post.url}\nMotivo: {str(exc)[:700]}\n")
                 if will_retry:
-                    notice += (
-                        f"**No se ha podido descargar.** Próximo reintento en {wait_text} "
-                        f"(aprox. a las {retry_clock}). Intento {task.attempts}" + (f"/{max_attempts}" if max_attempts else "") + "."
-                    )
+                    notice += (f"**No se ha podido descargar.** Próximo reintento en {wait_text} "
+                               f"(aprox. a las {retry_clock}). Intento {task.attempts}" +
+                               (f"/{max_attempts}" if max_attempts else "") + ".")
                 else:
                     notice += f"**No se ha podido descargar.** Se alcanzó el límite de {max_attempts} intentos; no habrá más reintentos automáticos."
                 self.notifier.send(notice, category="alerts")
