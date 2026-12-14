@@ -7,6 +7,9 @@ DEFAULTS = {
     "monitor_interval_seconds": 300,
     "minimum_channel_check_interval_seconds": 900,
     "download_dir": "downloads",
+    "web_enabled": True,
+    "web_host": "127.0.0.1",
+    "web_port": 8765,
     "quality": "best",
     "preferred_format": "mp4",
     "max_concurrent_downloads": 1,
@@ -66,6 +69,12 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         raise ConfigError("max_concurrent_downloads debe ser >= 1.")
     if not isinstance(result["download_dir"], str) or not result["download_dir"].strip():
         raise ConfigError("download_dir debe ser una ruta no vacía.")
+    if not isinstance(result["web_enabled"], bool):
+        raise ConfigError("web_enabled debe ser booleano.")
+    if not isinstance(result["web_host"], str) or not result["web_host"].strip():
+        raise ConfigError("web_host debe ser una dirección no vacía.")
+    if type(result["web_port"]) is not int or not 1 <= result["web_port"] <= 65535:
+        raise ConfigError("web_port debe estar entre 1 y 65535.")
     if not isinstance(result["ytdlp_options"], dict):
         raise ConfigError("ytdlp_options debe ser un objeto.")
     if not isinstance(result["discord_admin_user_ids"], list) or any(
