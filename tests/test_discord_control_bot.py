@@ -17,13 +17,19 @@ class FakeResponse:
         self.payload = kwargs
 
 
+class FakeMessage:
+    async def edit(self, **kwargs):
+        self.payload = kwargs
+
+
 class FakeInteraction:
     def __init__(self):
-        self.user = SimpleNamespace(id=123, roles=[])
+        self.user = SimpleNamespace(id=123, roles=[], display_name="Admin")
         self.response = FakeResponse()
+        self.message = FakeMessage()
 
     async def original_response(self):
-        return SimpleNamespace(edit=lambda **kwargs: None)
+        return self.message
 
 
 def test_discord_queue_command_creates_paginated_view(tmp_path):
@@ -57,3 +63,19 @@ def test_discord_queue_command_creates_paginated_view(tmp_path):
     assert view.previous.disabled is True
     assert view.next.disabled is False
     assert "Página 1/2" in interaction.response.payload["embed"].footer.text
+
+
+def test_discord_control_buttons_are_disabled_after_timeout(tmp_path):
+    db = Database(f"sqlite:///{tmp_path/'discord-control.sqlite3'}")
+    db.initialize()
+    bot = DiscordControlBot("not-a-real-token", db.Session, {"discord_admin_user_ids": ["123"]})
+    command = bot.tree.get_command("control")
+    interaction = FakeInteraction()
+    asyncio.run(command.callback(interaction))
+
+    view = interaction.response.payload["view"]
+    assert view.message is interaction.message
+    asyncio.run(view.on_timeout())
+    assert all(button.disabled for button in view.children)
+    assert interaction.message.payload["view"] is view
+    assert bot.tree.get_command("actividad") is not None
