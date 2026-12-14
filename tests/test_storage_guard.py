@@ -1,0 +1,55 @@
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
+from socialvault.services.storage_guard import StorageGuard
+
+
+def test_storage_guard_warns_at_configured_percentage(tmp_path):
+    root = tmp_path / "library"
+    root.mkdir()
+    (root / "video.mp4").write_bytes(b"x" * 80)
+    guard = StorageGuard({
+        "storage_limit_gb": 1 / (1024 ** 3) * 100,
+        "storage_warning_percent": 75,
+        "minimum_free_space_gb": 0,
+    })
+    result = guard.check(root, force=True)
+    assert result.allowed is True
+    assert result.warning is True
+
+
+def test_storage_guard_blocks_when_library_limit_is_reached(tmp_path):
+    root = tmp_path / "library"
+    root.mkdir()
+    (root / "video.mp4").write_bytes(b"x" * 100)
+    guard = StorageGuard({
+        "storage_limit_gb": 100 / (1024 ** 3),
+        "storage_warning_percent": 85,
+        "minimum_free_space_gb": 0,
+    })
+    result = guard.check(root, force=True)
+    assert result.allowed is False
+    assert "límite" in result.reason
+
+
+def test_storage_guard_requires_external_mount_when_configured(tmp_path):
+    root = tmp_path / "library"
+    guard = StorageGuard({
+        "require_download_mount": True,
+        "download_mountpoint": str(tmp_path / "not-mounted"),
+    })
+    result = guard.check(root, force=True)
+    assert result.allowed is False
+    assert "no está montado" in result.reason
+
+
+def test_storage_guard_ignores_temporary_staging_directories(tmp_path):
+    root = tmp_path / "library"
+    root.mkdir()
+    (root / ".socialvault-staging").mkdir()
+    (root / ".socialvault-staging" / "temporary.mp4").write_bytes(b"x" * 100)
+    guard = StorageGuard({"minimum_free_space_gb": 0})
+    result = guard.check(root, force=True)
+    assert result.used_bytes == 0
