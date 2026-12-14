@@ -1,0 +1,241 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+from collections import Counter
+
+import discord
+from discord import app_commands
+from sqlalchemy import select
+
+from ..database.models import QueueTask, Post, Channel, Creator
+from .runtime_state import get_runtime_value, set_runtime_value, request_system_action
+
+
+class DiscordControlBot:
+    """Slash-command control surface for the shared SocialVault queue and process."""
+
+    def __init__(self, token: str, session_factory, settings: dict):
+        self.token = token
+        self.Session = session_factory
+        self.settings = settings
+        self.logger = logging.getLogger("socialvault.discord_control")
+        self.client = discord.Client(intents=discord.Intents.none())
+        self.tree = app_commands.CommandTree(self.client)
+        self.thread = None
+        self._register_commands()
+        self.client.event(self.on_ready)
+
+    def _allowed(self, interaction: discord.Interaction, permission: str) -> bool:
+        user_id = str(interaction.user.id)
+        admins = {str(value) for value in self.settings.get("discord_admin_user_ids", [])}
+        if user_id in admins:
+            return True
+        role_map = self.settings.get("discord_role_permissions", {}) or {}
+        allowed_roles = {str(value) for value in role_map.get(permission, [])}
+        member_roles = {str(role.id) for role in getattr(interaction.user, "roles", [])}
+        return bool(allowed_roles.intersection(member_roles))
+
+    async def _require(self, interaction: discord.Interaction, permission: str) -> bool:
+        if self._allowed(interaction, permission):
+            return True
+        await interaction.response.send_message(
+            "No tienes permiso para utilizar esta función de SocialVault.",
+            ephemeral=True,
+        )
+        return False
+
+    def _set_queue_mode(self, mode: str):
+        with self.Session() as session:
+            set_runtime_value(session, "queue_mode", mode)
+
+    def _queue_mode(self) -> str:
+        with self.Session() as session:
+            return get_runtime_value(session, "queue_mode", "running") or "running"
+
+    async def on_ready(self):
+        try:
+            synced = await self.tree.sync()
+            self.logger.info("Bot de control conectado; %s comandos slash sincronizados.", len(synced))
+        except Exception:
+            self.logger.exception("No se pudieron sincronizar los comandos slash.")
+
+    def _register_commands(self):
+        bot = self
+
+        class QueueControlView(discord.ui.View):
+            def __init__(self):
+                super().__init__(timeout=300)
+
+            async def _apply(self, interaction, mode, label):
+                if not await bot._require(interaction, "queue_control"):
+                    return
+                bot._set_queue_mode(mode)
+                await interaction.response.send_message(
+                    f"Cola {label}. La descarga que ya esté en curso podrá terminar.",
+                    ephemeral=True,
+                )
+
+            @discord.ui.button(label="Encender", style=discord.ButtonStyle.success, emoji="▶️")
+            async def start_queue(self, interaction, button):
+                await self._apply(interaction, "running", "activada")
+
+            @discord.ui.button(label="Pausar", style=discord.ButtonStyle.primary, emoji="⏸️")
+            async def pause_queue(self, interaction, button):
+                await self._apply(interaction, "paused", "pausada")
+
+            @discord.ui.button(label="Detener", style=discord.ButtonStyle.danger, emoji="⏹️")
+            async def stop_queue(self, interaction, button):
+                await self._apply(interaction, "stopped", "detenida")
+
+        class SystemControlView(discord.ui.View):
+            def __init__(self):
+                super().__init__(timeout=300)
+
+            async def _request(self, interaction, action, label):
+                if not await bot._require(interaction, "system_control"):
+                    return
+                with bot.Session() as session:
+                    accepted = request_system_action(session, action)
+                if accepted:
+                    await interaction.response.send_message(
+                        f"Operación {label} solicitada. SocialVault esperará a que termine "
+                        "la descarga activa antes de ejecutarla.",
+                        ephemeral=True,
+                    )
+                else:
+                    await interaction.response.send_message(
+                        "Ya hay una operación del sistema pendiente. Espera a que termine.",
+                        ephemeral=True,
+                    )
+
+            @discord.ui.button(label="Parar 10 minutos", style=discord.ButtonStyle.primary, emoji="⏱️")
+            async def pause_ten_minutes(self, interaction, button):
+                await self._request(interaction, "pause_10m", "la parada de 10 minutos")
+
+            @discord.ui.button(label="Reiniciar", style=discord.ButtonStyle.secondary, emoji="🔄")
+            async def restart(self, interaction, button):
+                await self._request(interaction, "restart", "el reinicio")
+
+            @discord.ui.button(label="Actualizar", style=discord.ButtonStyle.success, emoji="⬆️")
+            async def update(self, interaction, button):
+                await self._request(interaction, "update", "la actualización desde GitHub")
+
+        @self.tree.command(name="control", description="Mostrar los controles de la cola de SocialVault")
+        async def control(interaction: discord.Interaction):
+            if not await self._require(interaction, "queue_control"):
+                return
+            mode = self._queue_mode()
+            embed = discord.Embed(
+                title="SocialVault · Control de cola",
+                description=(
+                    "**Encender:** reanuda las descargas pendientes.\n"
+                    "**Pausar:** termina la descarga actual y no inicia otra.\n"
+                    "**Detener:** detiene el procesamiento de la cola y conserva las tareas.\n\n"
+                    f"Estado actual: **{mode}**."
+                ),
+                color=discord.Color.blurple(),
+            )
+            await interaction.response.send_message(embed=embed, view=QueueControlView())
+
+        @self.tree.command(name="sistema", description="Parar temporalmente, reiniciar o actualizar SocialVault")
+        async def sistema(interaction: discord.Interaction):
+            if not await self._require(interaction, "system_control"):
+                return
+            embed = discord.Embed(
+                title="SocialVault · Acciones del sistema",
+                description=(
+                    "**Parar 10 minutos:** espera a que termine la descarga, detiene el proceso "
+                    "durante diez minutos y lo inicia de nuevo.\n"
+                    "**Reiniciar:** reinicia el proceso de SocialVault de forma ordenada.\n"
+                    "**Actualizar:** obtiene la versión publicada en GitHub, instala dependencias, "
+                    "ejecuta las pruebas y restaura la versión anterior si falla.\n\n"
+                    "Todas estas operaciones esperan a que termine la descarga activa."
+                ),
+                color=discord.Color.dark_teal(),
+            )
+            await interaction.response.send_message(embed=embed, view=SystemControlView())
+
+        @self.tree.command(name="estado", description="Mostrar el estado de la cola de SocialVault")
+        async def estado(interaction: discord.Interaction):
+            if not await self._require(interaction, "view"):
+                return
+            with self.Session() as session:
+                rows = list(session.execute(select(QueueTask.status)).all())
+            counts = Counter(row[0] for row in rows)
+            mode = self._queue_mode()
+            labels = {
+                "QUEUED": "En cola", "DOWNLOADING": "Descargando", "DONE": "Descargados",
+                "FAILED": "Fallidos", "RETRY_WAIT": "Reintentando", "PAUSED": "En espera",
+            }
+            lines = [f"**Cola:** {mode}"]
+            for key in ("QUEUED", "DOWNLOADING", "DONE", "RETRY_WAIT", "FAILED", "PAUSED"):
+                lines.append(f"{labels[key]}: **{counts.get(key, 0)}**")
+            embed = discord.Embed(title="SocialVault · Estado", description="\n".join(lines))
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+
+        @self.tree.command(name="cola", description="Ver las próximas publicaciones pendientes")
+        async def cola(interaction: discord.Interaction):
+            if not await self._require(interaction, "view"):
+                return
+            with self.Session() as session:
+                records = session.execute(
+                    select(Post, QueueTask, Channel, Creator)
+                    .join(QueueTask, QueueTask.post_id == Post.id)
+                    .join(Channel, Channel.id == Post.channel_id)
+                    .join(Creator, Creator.id == Channel.creator_id)
+                    .where(QueueTask.status.in_(["QUEUED", "DOWNLOADING", "RETRY_WAIT"]))
+                    .order_by(QueueTask.id).limit(15)
+                ).all()
+                lines = []
+                for index, (post, task, channel, creator) in enumerate(records, start=1):
+                    title = (post.title or post.original_id).replace(chr(96), "'")[:75]
+                    lines.append(f"#{index:02} {title} · {creator.name} · {post.platform} · {task.status}")
+            content = "\n".join(lines) if lines else "No hay publicaciones pendientes."
+            await interaction.response.send_message(
+                embed=discord.Embed(title="SocialVault · Próximas descargas", description=content),
+                ephemeral=True,
+            )
+
+        @self.tree.command(name="errores", description="Ver publicaciones fallidas y pendientes de reintento")
+        async def errores(interaction: discord.Interaction):
+            if not await self._require(interaction, "view"):
+                return
+            with self.Session() as session:
+                records = session.execute(
+                    select(Post, QueueTask, Creator)
+                    .join(QueueTask, QueueTask.post_id == Post.id)
+                    .join(Channel, Channel.id == Post.channel_id)
+                    .join(Creator, Creator.id == Channel.creator_id)
+                    .where(QueueTask.status.in_(["FAILED", "RETRY_WAIT"]))
+                    .order_by(QueueTask.id.desc()).limit(10)
+                ).all()
+                lines = []
+                for post, task, creator in records:
+                    title = (post.title or post.original_id).replace(chr(96), "'")[:55]
+                    reason = (task.error or "Sin detalle").replace(chr(96), "'").replace("\n", " ")[:180]
+                    lines.append(f"{title} · {creator.name} · {task.status}\n> {reason}")
+            content = "\n\n".join(lines) if lines else "No hay errores registrados."
+            await interaction.response.send_message(
+                embed=discord.Embed(title="SocialVault · Errores recientes", description=content[:4000]),
+                ephemeral=True,
+            )
+
+    def start(self) -> bool:
+        if not self.token:
+            return False
+
+        def runner():
+            try:
+                asyncio.run(self.client.start(self.token))
+            except Exception:
+                self.logger.exception("El bot de control Discord se ha detenido.")
+
+        self.thread = threading.Thread(target=runner, name="socialvault-discord-control", daemon=True)
+        self.thread.start()
+        return True
+
+    def close(self):
+        if self.client.is_ready() and self.client.loop:
+            asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
