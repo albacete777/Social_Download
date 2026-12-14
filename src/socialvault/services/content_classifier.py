@@ -8,6 +8,11 @@ CONTENT_FOLDERS = {
     "instagram": {"reels": "reels", "publicaciones": "publicaciones"},
     "tiktok": {"videos": "videos"},
 }
+DEFAULT_CONTENT_TYPES = {
+    "youtube": "videos",
+    "instagram": "publicaciones",
+    "tiktok": "videos",
+}
 
 
 def classify_content_type(platform: str, url: str | None, metadata: dict | None = None) -> str:
@@ -26,10 +31,11 @@ def classify_content_type(platform: str, url: str | None, metadata: dict | None 
 
 def content_folder(platform: str, content_type: str | None) -> str:
     """Resolve a validated content type to its on-disk folder."""
-    folders = CONTENT_FOLDERS.get((platform or "").lower())
+    platform = (platform or "").lower()
+    folders = CONTENT_FOLDERS.get(platform)
     if folders is None:
         raise ValueError(f"Plataforma no admitida: {platform}")
-    selected = content_type or next(iter(folders))
+    selected = content_type or DEFAULT_CONTENT_TYPES[platform]
     if selected not in folders:
         raise ValueError(f"Tipo de contenido no válido para {platform}: {selected}")
     return folders[selected]

@@ -31,6 +31,12 @@ def test_non_shorts_stay_in_videos_folder(tmp_path):
     assert destination == root / "Creator Name" / "youtube" / "videos"
 
 
+def test_instagram_defaults_to_publicaciones(tmp_path):
+    root = tmp_path / "usb-library"
+    destination = download_directory(root, "Creator", "instagram")
+    assert destination == root / "Creator" / "instagram" / "publicaciones"
+
+
 def test_instagram_reels_and_posts_have_separate_directories(tmp_path):
     root = tmp_path / "usb-library"
     reels = download_directory(root, "Creator", "instagram", content_type="reels")
