@@ -89,6 +89,31 @@ class DiscordControlBot:
             async def stop_queue(self, interaction, button):
                 await self._apply(interaction, "stopped", "detenida")
 
+        class ConfirmSystemView(discord.ui.View):
+            def __init__(self, action, label):
+                super().__init__(timeout=60)
+                self.action = action
+                self.label = label
+
+            @discord.ui.button(label="Confirmar operación", style=discord.ButtonStyle.danger)
+            async def confirm(self, interaction, button):
+                if not await bot._require(interaction, "system_control"):
+                    return
+                with bot.Session() as session:
+                    accepted = request_system_action(session, self.action)
+                message = (
+                    f"Operación {self.label} solicitada. Se ejecutará al terminar la descarga activa."
+                    if accepted else
+                    "Ya hay otra operación del sistema pendiente. No se ha añadido una segunda."
+                )
+                await interaction.response.send_message(message, ephemeral=True)
+                self.stop()
+
+            @discord.ui.button(label="Cancelar", style=discord.ButtonStyle.secondary)
+            async def cancel(self, interaction, button):
+                await interaction.response.send_message("Operación cancelada.", ephemeral=True)
+                self.stop()
+
         class SystemControlView(discord.ui.View):
             def __init__(self):
                 super().__init__(timeout=300)
@@ -96,19 +121,11 @@ class DiscordControlBot:
             async def _request(self, interaction, action, label):
                 if not await bot._require(interaction, "system_control"):
                     return
-                with bot.Session() as session:
-                    accepted = request_system_action(session, action)
-                if accepted:
-                    await interaction.response.send_message(
-                        f"Operación {label} solicitada. SocialVault esperará a que termine "
-                        "la descarga activa antes de ejecutarla.",
-                        ephemeral=True,
-                    )
-                else:
-                    await interaction.response.send_message(
-                        "Ya hay una operación del sistema pendiente. Espera a que termine.",
-                        ephemeral=True,
-                    )
+                await interaction.response.send_message(
+                    f"¿Confirmas la operación **{label}**? La descarga activa terminará antes.",
+                    view=ConfirmSystemView(action, label),
+                    ephemeral=True,
+                )
 
             @discord.ui.button(label="Parar 10 minutos", style=discord.ButtonStyle.primary, emoji="⏱️")
             async def pause_ten_minutes(self, interaction, button):
