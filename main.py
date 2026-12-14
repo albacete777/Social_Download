@@ -1,5 +1,5 @@
 from pathlib import Path
-import argparse, sys, time, signal, random, os, threading, shutil
+import argparse, sys, time, signal, random, os, threading, shutil, subprocess
 from collections import Counter
 from rich.console import Console
 from rich.table import Table
@@ -286,7 +286,6 @@ def main():
                 elif system_action == "restart":
                     audit_system_action(system_request, "restarting", "Reinicio ordenado del proceso.")
                 elif system_action == "update":
-                    import subprocess
                     update_result = subprocess.run(
                         [sys.executable, "scripts/updater.py"],
                         cwd=Path(__file__).parent,
