@@ -107,6 +107,7 @@ def migrate_download_library(session, configured_root: str | Path, logger=None) 
         if candidate is None:
             matches = by_id.get(post_id) or by_id.get(str(post.original_id)) or []
             candidate = next((p for p in matches if p.is_file() and _inside(p, root)), None)
+        recovered_from_library = candidate is not None and candidate != source
         if candidate is None:
             skipped += 1
             continue
@@ -143,7 +144,7 @@ def migrate_download_library(session, configured_root: str | Path, logger=None) 
             record.path = str(normalized)
             if str(old_path) != str(normalized):
                 moved += 1
-            if not source.is_file() and old_path.is_file():
+            if recovered_from_library:
                 recovered += 1
         except (OSError, ValueError, shutil.Error):
             log.exception("No se pudo migrar la publicación %s (%s).", post.original_id, old_path)
