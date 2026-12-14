@@ -72,7 +72,12 @@ class YtDlpAdapter(PlatformAdapter):
 
         if not path:
             path = "/"
-        return [urlunsplit((parts.scheme, parts.netloc, path, "", ""))]
+        channel_root = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+        shorts_path = (path.rstrip("/") + "/shorts") if path != "/" else "/shorts"
+        shorts_url = urlunsplit((parts.scheme, parts.netloc, shorts_path, "", ""))
+        # Consultar primero la pestaña Shorts permite guardar una URL canónica
+        # /shorts/ID incluso cuando la lista general solo devuelve /watch?v=ID.
+        return [shorts_url, channel_root]
 
     def _cookie_options(self) -> dict:
         setting_name = {
@@ -145,6 +150,10 @@ class YtDlpAdapter(PlatformAdapter):
                 if not url or not dedupe_key or dedupe_key in seen:
                     continue
                 item = dict(entry)
+                is_shorts_listing = self.platform == "youtube" and urlsplit(listing_url).path.rstrip("/").endswith("/shorts")
+                if is_shorts_listing and entry.get("id"):
+                    url = f"https://www.youtube.com/shorts/{entry['id']}"
+                    item["is_short"] = True
                 item["webpage_url"] = url
                 item["url"] = url
                 item.setdefault("id", url)
