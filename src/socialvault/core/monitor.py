@@ -47,9 +47,13 @@ class Monitor:
         history = HistoryLogger(creator_directory(creator.name))
         queue = QueueManager(self.session)
         added = 0
-        # Publication IDs are unique per platform; a post exposed by multiple channel URLs is queued once.
-        existing_ids = set(self.session.scalars(select(Post.original_id).where(
-            Post.platform == channel.platform)))
+        # Deduplicate across URLs belonging to the same creator, but never merge
+        # two different creators that happen to expose the same platform ID.
+        existing_ids = set(self.session.scalars(
+            select(Post.original_id)
+            .join(Channel, Channel.id == Post.channel_id)
+            .where(Post.platform == channel.platform, Channel.creator_id == channel.creator_id)
+        ))
 
         for item in posts:
             original_id = str(item.get("id") or item.get("url") or "")
@@ -58,10 +62,15 @@ class Monitor:
                 continue
             content_type = classify_content_type(channel.platform, url, item)
             if original_id in existing_ids:
-                existing_post = self.session.scalar(select(Post).where(
-                    Post.platform == channel.platform,
-                    Post.original_id == original_id,
-                ))
+                existing_post = self.session.scalar(
+                    select(Post)
+                    .join(Channel, Channel.id == Post.channel_id)
+                    .where(
+                        Post.platform == channel.platform,
+                        Post.original_id == original_id,
+                        Channel.creator_id == channel.creator_id,
+                    )
+                )
                 if existing_post:
                     existing_post.content_type = content_type
                     if channel.platform == "youtube" and content_type == "shorts":
