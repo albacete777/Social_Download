@@ -27,7 +27,7 @@ Si eliges una ruta bajo `/media`, `/mnt` o `/run/media` en Linux, el instalador 
 - `web_port`: por defecto `8765`.
 - Para acceso no local, el instalador utiliza `0.0.0.0` y exige `SOCIALVAULT_WEB_TOKEN` en `.env`. Utiliza HTTPS o una VPN privada.
 
-El HTML portátil está en `src/socialvault/web/static/library.html`. Ábrelo en el navegador y selecciona la carpeta raíz; los archivos se leen localmente mediante el selector de carpetas del navegador.
+El HTML portátil está en `SocialVault-Library.html`. Ábrelo en el navegador y selecciona la carpeta raíz; los archivos se leen localmente mediante el selector de carpetas del navegador.
 
 ## Discord
 
