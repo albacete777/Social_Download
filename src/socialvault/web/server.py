@@ -24,7 +24,7 @@ def main():
         raise SystemExit("No se permite el acceso web no local sin SOCIALVAULT_WEB_TOKEN.")
     app = create_app(
         settings["download_dir"],
-        access_token=token,
+        access_token=token if host not in {"127.0.0.1", "localhost", "::1"} else None,
         require_mount=settings.get("require_download_mount", False),
         mountpoint=settings.get("download_mountpoint"),
     )
