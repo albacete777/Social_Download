@@ -62,6 +62,16 @@ class Monitor:
                 continue
 
             if original_id in existing_ids:
+                # Si el mismo vídeo aparece en la pestaña Shorts, conserva la
+                # URL /shorts/ para clasificarlo correctamente al descargar/migrar.
+                if channel.platform == "youtube" and "/shorts/" in str(url):
+                    existing_post = self.session.scalar(select(Post).where(
+                        Post.platform == channel.platform,
+                        Post.channel_id == channel.id,
+                        Post.original_id == original_id,
+                    ))
+                    if existing_post and "/shorts/" not in str(existing_post.url or ""):
+                        existing_post.url = url
                 continue
 
             post = Post(
