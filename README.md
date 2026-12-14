@@ -37,7 +37,7 @@ Reglas:
 - Se preservan Unicode y acentos; solo se sustituyen caracteres no válidos para los sistemas de archivos.
 - Se aplican límites de longitud en bytes UTF-8 y se protegen nombres reservados de Windows.
 - El ID distingue publicaciones con títulos iguales.
-- Las descargas se escriben primero en un directorio temporal privado. Solo se publican en la carpeta final cuando yt-dlp termina y el archivo se valida.
+- Las descargas se escriben primero en un staging privado y persistente por publicación. Si se interrumpe el proceso, yt-dlp puede reanudar los fragmentos en el siguiente intento. Solo se publica la carpeta final cuando todos los medios se validan; el staging se limpia al completar o al agotar los reintentos.
 - Los archivos existentes nunca se sobrescriben con contenido diferente.
 - Los carruseles de Instagram conservan los elementos multimedia detectados por yt-dlp.
 - No se ejecutan migraciones automáticas de la biblioteca al iniciar.
