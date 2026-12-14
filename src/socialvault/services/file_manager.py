@@ -6,19 +6,8 @@ SUPPORTED_PLATFORMS = {"instagram", "youtube", "tiktok"}
 
 
 def creator_directory(name: str) -> Path:
-    """Create the local creator support directory."""
-    path = Path("creators") / safe_filename(name)
-    path.mkdir(parents=True, exist_ok=True)
-    for platform, folders in {
-        "instagram": ["reels", "publicaciones"],
-        "youtube": ["videos", "shorts"],
-        "tiktok": ["videos"],
-    }.items():
-        for folder in folders:
-            (path / platform / folder).mkdir(parents=True, exist_ok=True)
-    for platform in SUPPORTED_PLATFORMS:
-        (path / "fotos_de_perfil" / platform).mkdir(parents=True, exist_ok=True)
-    return path
+    """Return the local support/history path without creating unused media folders."""
+    return Path("creators") / safe_filename(name)
 
 
 def download_directory(
