@@ -119,7 +119,7 @@ function render(){
  const all=document.createElement("button");all.textContent="Todos los creadores";all.classList.toggle("active",activeCreator==="all");all.onclick=()=>{activeCreator="all";render()};$("creatorFilters").append(all);
  creators.forEach(name=>{const b=document.createElement("button");b.textContent=name;b.classList.toggle("active",activeCreator===name);b.onclick=()=>{activeCreator=name;render()};$("creatorFilters").append(b)});
  const content=$("content");content.replaceChildren();
- if(!filtered.length){const empty=document.createElement("div");empty.className="empty";empty.innerHTML="<h2>Tu biblioteca está vacía</h2><p>Elige la carpeta raíz que contiene las carpetas de los creadores para cargarla aquí.</p><button id='emptyChoose'>Elegir carpeta</button>";content.append(empty);$("emptyChoose").onclick=()=>$("folderInput").click();return}
+ if(!filtered.length){const empty=document.createElement("div");empty.className="empty";empty.innerHTML="<h2>Tu biblioteca está vacía</h2><p>Elige la carpeta raíz que contiene las carpetas de los creadores para cargarla aquí.</p><button id='emptyChoose'>Elegir carpeta</button>";content.append(empty);$("emptyChoose").onclick=chooseFolder;return}
  const grid=document.createElement("div");grid.className="grid";filtered.forEach(item=>grid.append(makeCard(item)));content.append(grid);
 }
 function openItem(item){
@@ -141,15 +141,17 @@ function showMedia(m){
  media.append(node);
 }
 function parseFolder(fileList){
- releaseUrls();const files=[...fileList];const metadata=new Map();
- files.filter(f=>ext(f.name)===".json").forEach(file=>{
-  const key=file.webkitRelativePath.replace(/\.json$/i,"");
-  metadata.set(key,file);
+ releaseUrls();
+ const files=[...fileList].map(entry=>entry.file?entry:{file:entry,path:entry.webkitRelativePath||entry.name});
+ const metadata=new Map();
+ files.filter(entry=>ext(entry.file.name)===".json").forEach(entry=>{
+  metadata.set(entry.path.replace(/\.json$/i,""),entry.file);
  });
  const grouped=new Map();
- files.forEach(file=>{
-  const extension=ext(file.name);if(!VIDEO_EXT.has(extension)&&!IMAGE_EXT.has(extension))return;
-  const path=file.webkitRelativePath.split("/");const platformIndex=path.findIndex(p=>["youtube","instagram","tiktok"].includes(p));
+ files.forEach(entry=>{
+  const file=entry.file,relative=entry.path,extension=ext(file.name);
+  if(!VIDEO_EXT.has(extension)&&!IMAGE_EXT.has(extension))return;
+  const path=relative.split("/"),platformIndex=path.findIndex(p=>["youtube","instagram","tiktok"].includes(p));
   if(platformIndex<1||platformIndex+2>=path.length)return;
   const creator=path[platformIndex-1],platform=path[platformIndex],contentType=path[platformIndex+1],folder=path[platformIndex+2];
   const valid=platform==="youtube"?["videos","shorts"]:platform==="instagram"?["reels","publicaciones"]:["videos"];
@@ -159,15 +161,33 @@ function parseFolder(fileList){
   const item=grouped.get(key),url=URL.createObjectURL(file);objectUrls.push(url);
   if(file.name.toLowerCase()==="miniatura.jpg"){item.thumbnail_url=url;return;}
   item.media.push({name:file.name,kind:IMAGE_EXT.has(extension)?"image":"video",url});
-  const sidecar=metadata.get(file.webkitRelativePath.replace(/\.[^.]+$/,""));
+  const sidecar=metadata.get(relative.replace(/\.[^.]+$/,""));
   if(sidecar){sidecar.text().then(text=>{try{const data=JSON.parse(text);item.title=data.title||item.title;item.description=data.description||"";item.original_url=data.original_url||"";item.id=data.id||item.id;render()}catch(_){}})}
  });
  items=[...grouped.values()].sort((a,b)=>a.title.localeCompare(b.title));
  $("libraryInfo").textContent=items.length+" publicaciones · carpeta local";
  activeCreator="all";render();
 }
-$("choose").onclick=()=>$("folderInput").click();
-$("folderInput").addEventListener("change",event=>{if(event.target.files?.length)parseFolder(event.target.files)});
+async function chooseFolder(){
+ if(window.showDirectoryPicker){
+  try{
+   const root=await window.showDirectoryPicker();
+   const entries=[];
+   async function walk(directory,prefix){
+    for await(const [name,handle] of directory.entries()){
+     if(handle.kind==="file")entries.push({file:await handle.getFile(),path:prefix+name});
+     else if(!name.startsWith("."))await walk(handle,prefix+name+"/");
+    }
+   }
+   await walk(root,root.name+"/");
+   parseFolder(entries);
+   return;
+  }catch(error){if(error?.name==="AbortError")return;}
+ }
+ $("folderInput").click();
+}
+$("choose").onclick=chooseFolder;
+$("folderInput").addEventListener("change",event=>{if(event.target.files?.length)parseFolder([...event.target.files].map(file=>({file,path:file.webkitRelativePath||file.name})))});
 $("search").addEventListener("input",render);
 $("platformNav").addEventListener("click",event=>{const button=event.target.closest("[data-platform]");if(!button)return;activePlatform=button.dataset.platform;activeType="all";activeCreator="all";render()});
 $("typeNav").addEventListener("click",event=>{const button=event.target.closest("[data-type]");if(!button||button.hidden)return;activeType=button.dataset.type;render()});
