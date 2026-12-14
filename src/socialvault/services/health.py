@@ -5,12 +5,26 @@ import shutil
 from pathlib import Path
 
 from sqlalchemy import text
+import httpx
 
 from .storage_guard import StorageGuard, storage_mount_error
 
 
 def collect_health(settings: dict, session=None) -> list[dict]:
     checks = []
+    pid = os.getpid()
+    try:
+        os.kill(pid, 0)
+        checks.append({"name": "Proceso principal", "ok": True, "detail": f"SocialVault está activo (PID {pid})."})
+    except OSError as exc:
+        checks.append({"name": "Proceso principal", "ok": False, "detail": str(exc)})
+
+    try:
+        response = httpx.get("https://pypi.org/pypi/yt-dlp/json", timeout=5.0)
+        response.raise_for_status()
+        checks.append({"name": "Conectividad", "ok": True, "detail": "Conexión HTTPS con PyPI disponible."})
+    except Exception as exc:
+        checks.append({"name": "Conectividad", "ok": False, "detail": f"No se pudo conectar con PyPI: {exc}"})
     root = Path(settings.get("download_dir", "downloads")).expanduser()
     mountpoint = settings.get("download_mountpoint")
     mount_error = storage_mount_error(root, settings)
