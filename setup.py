@@ -25,7 +25,7 @@ def save_settings(settings):
 
 
 def choose_download_directory(settings):
-    """Solicita, valida y guarda la carpeta raíz de vídeos."""
+    """Solicita la biblioteca y evita escribir en un punto de montaje USB ausente."""
     current = settings.get("download_dir", "downloads")
     while True:
         raw_path = Prompt.ask(
@@ -41,40 +41,45 @@ def choose_download_directory(settings):
             destination = ROOT / destination
         destination = destination.resolve()
 
-        try:
-            destination.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(prefix=".socialvault-write-test-", dir=destination, delete=True):
-                pass
-        except OSError as exc:
-            console.print(f"[red]No se puede escribir en esa carpeta: {exc}[/red]")
-            if not Confirm.ask("¿Quieres probar otra ubicación?", default=True):
-                raise SystemExit("Instalación cancelada: carpeta de vídeos no válida.")
-            continue
+        external_boundary = None
+        if os.name == "posix":
+            for prefix in ("/media/", "/mnt/", "/run/media/"):
+                if str(destination).startswith(prefix):
+                    external_boundary = Path(prefix.rstrip("/"))
+                    break
 
-        settings["download_dir"] = str(destination)
-        settings["require_download_mount"] = False
-        settings["download_mountpoint"] = None
-        if os.name == "posix" and any(
-            str(destination).startswith(prefix) for prefix in ("/media/", "/mnt/", "/run/media/")
-        ):
-            settings["require_download_mount"] = True
-            mountpoint = None
-            boundary = next(
-                Path(prefix.rstrip("/")) for prefix in ("/media/", "/mnt/", "/run/media/")
-                if str(destination).startswith(prefix)
-            )
+        mountpoint = None
+        if external_boundary:
             for candidate in (destination, *destination.parents):
-                if candidate == boundary.parent:
+                if candidate == external_boundary.parent:
                     break
                 if os.path.ismount(candidate):
                     mountpoint = candidate
                     break
-            settings["download_mountpoint"] = str(mountpoint or destination.parent)
             if mountpoint is None:
                 console.print(
-                    "[yellow]No se detectó el montaje ahora. SocialVault comprobará que "
-                    "el disco esté montado antes de iniciar descargas.[/yellow]"
+                    "[yellow]El disco externo no está montado. No crearé la carpeta "
+                    "ni escribiré en la tarjeta SD. Puedes guardar esta ruta y conectarlo después.[/yellow]"
                 )
+                if not Confirm.ask("¿Guardar esta ruta para usarla cuando el disco esté montado?", default=True):
+                    continue
+
+        if not external_boundary or mountpoint:
+            try:
+                destination.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(prefix=".socialvault-write-test-", dir=destination, delete=True):
+                    pass
+            except OSError as exc:
+                console.print(f"[red]No se puede escribir en esa carpeta: {exc}[/red]")
+                if not Confirm.ask("¿Quieres probar otra ubicación?", default=True):
+                    raise SystemExit("Instalación cancelada: carpeta de vídeos no válida.")
+                continue
+
+        settings["download_dir"] = str(destination)
+        settings["require_download_mount"] = bool(external_boundary)
+        settings["download_mountpoint"] = (
+            str(mountpoint or destination.parent) if external_boundary else None
+        )
         console.print(f"[green]Los vídeos se guardarán en: {destination}[/green]")
         return
 
