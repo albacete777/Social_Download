@@ -1,5 +1,5 @@
 from pathlib import Path
-import argparse, sys, time, signal, random, os, threading
+import argparse, sys, time, signal, random, os, threading, shutil
 from collections import Counter
 from rich.console import Console
 from rich.table import Table
@@ -244,7 +244,43 @@ def main():
                     web_thread.join(timeout=5)
                 session.close()
                 if system_action == "pause_10m":
-                    audit_system_action(system_request, "started", "Componentes detenidos durante 10 minutos.")
+                    audit_system_action(system_request, "started", "Parada temporal solicitada durante 10 minutos.")
+                    if os.name == "posix" and os.getenv("INVOCATION_ID") and shutil.which("systemd-run"):
+                        active = subprocess.run(
+                            ["systemctl", "--user", "is-active", "--quiet", "socialvault.service"],
+                            check=False,
+                        )
+                        if active.returncode == 0:
+                            subprocess.run(
+                                ["systemctl", "--user", "stop", "socialvault-resume.timer"],
+                                check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            )
+                            scheduled = subprocess.run(
+                                [
+                                    "systemd-run", "--user", "--unit=socialvault-resume",
+                                    "--on-active=10m", "--collect",
+                                    "systemctl", "--user", "start", "socialvault.service",
+                                ],
+                                check=False, capture_output=True, text=True,
+                            )
+                            if scheduled.returncode == 0:
+                                stopped = subprocess.run(
+                                    ["systemctl", "--user", "stop", "--no-block", "socialvault.service"],
+                                    check=False, capture_output=True, text=True,
+                                )
+                                if stopped.returncode == 0:
+                                    audit_system_action(
+                                        system_request, "scheduled",
+                                        "Servicio detenido; systemd lo iniciará automáticamente dentro de 10 minutos.",
+                                    )
+                                    raise SystemExit(0)
+                                subprocess.run(
+                                    ["systemctl", "--user", "stop", "socialvault-resume.timer"],
+                                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                )
+                            else:
+                                logger.warning("No se pudo programar la reanudación con systemd: %s", scheduled.stderr.strip())
+                    # Fallback for manual runs or systems without a user systemd service.
                     time.sleep(600)
                     audit_system_action(system_request, "completed", "Fin de la parada temporal.")
                 elif system_action == "restart":
