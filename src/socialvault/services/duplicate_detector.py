@@ -6,6 +6,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from ..database.models import Download
+from ..utils.helpers import sha256_file
 
 
 def reuse_identical_file(session, new_path: str | Path, sha256: str) -> str | None:
@@ -19,6 +20,13 @@ def reuse_identical_file(session, new_path: str | Path, sha256: str) -> str | No
 
     source = Path(existing.path)
     if not source.is_file() or source.resolve() == target.resolve():
+        return None
+    try:
+        if sha256_file(source) != sha256:
+            return None
+    except OSError:
+        return None
+    if not target.is_file():
         return None
 
     temporary_link = target.with_name(target.name + ".socialvault-linktmp")
