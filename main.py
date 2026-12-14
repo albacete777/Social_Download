@@ -84,7 +84,7 @@ def main():
     def run_monitor(force=False):
         with operation_lock:
             with db.Session() as scan_session:
-                Monitor(scan_session, logger, settings).check_all(force=force)
+                Monitor(scan_session, logger, settings, session_factory=db.Session).check_all(force=force)
 
     if args.add_channel:
         name = console.input("Nombre del creador: ").strip()
@@ -156,7 +156,7 @@ def main():
     # filesystem migration or automatic movement of previously downloaded files.
     with operation_lock:
         with db.Session() as shorts_session:
-            shorts_monitor = Monitor(shorts_session, logger, settings)
+            shorts_monitor = Monitor(shorts_session, logger, settings, session_factory=db.Session)
             youtube_channels = list(shorts_session.scalars(
                 select(Channel).where(Channel.active.is_(True), Channel.platform == "youtube")
             ))
