@@ -48,6 +48,7 @@ class Monitor:
         history = HistoryLogger(creator_directory(creator.name), self.session_factory, actor_name=creator.name)
         queue = QueueManager(self.session)
         added = 0
+        history_events = []
         # Deduplicate across URLs belonging to the same creator, but never merge
         # two different creators that happen to expose the same platform ID.
         existing_ids = set(self.session.scalars(
