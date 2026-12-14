@@ -10,7 +10,7 @@ def test_safe_filename_preserves_unicode_and_spaces():
 
 
 def test_safe_filename_replaces_invalid_path_characters():
-    assert safe_filename('a/b:c*?"<>|\\d') == "a_b_c_________d"
+    assert safe_filename('a/b:c*?"<>|\\d') == "a_b_c_______d"
 
 
 def test_safe_filename_protects_windows_reserved_names():
