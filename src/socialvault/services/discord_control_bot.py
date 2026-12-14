@@ -409,4 +409,8 @@ class DiscordControlBot:
 
     def close(self):
         if self.client.is_ready() and self.client.loop:
-            asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
+            future = asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
+            try:
+                future.result(timeout=5)
+            except Exception:
+                self.logger.exception("No se pudo cerrar ordenadamente el bot de control.")
