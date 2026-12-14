@@ -47,8 +47,9 @@ class Monitor:
         history = HistoryLogger(creator_directory(creator.name))
         queue = QueueManager(self.session)
         added = 0
+        # Publication IDs are unique per platform; a post exposed by multiple channel URLs is queued once.
         existing_ids = set(self.session.scalars(select(Post.original_id).where(
-            Post.platform == channel.platform, Post.channel_id == channel.id)))
+            Post.platform == channel.platform)))
 
         for item in posts:
             original_id = str(item.get("id") or item.get("url") or "")
@@ -59,7 +60,6 @@ class Monitor:
             if original_id in existing_ids:
                 existing_post = self.session.scalar(select(Post).where(
                     Post.platform == channel.platform,
-                    Post.channel_id == channel.id,
                     Post.original_id == original_id,
                 ))
                 if existing_post:
