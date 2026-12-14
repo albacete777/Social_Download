@@ -7,8 +7,8 @@ from pathlib import Path
 from sqlalchemy import select
 
 from ..database.models import Download, Post, Channel
-from ..services.file_manager import download_directory
-from ..services.file_renamer import MEDIA_EXCLUDED, rename_download
+from .file_manager import download_directory
+from .file_renamer import MEDIA_EXCLUDED, rename_download
 from ..utils.validators import safe_filename
 
 
