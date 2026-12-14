@@ -215,7 +215,11 @@ class YtDlpUpdateBot:
         if self.shared_client:
             loop = getattr(self.client, "loop", None)
             if loop and not loop.is_closed():
-                asyncio.run_coroutine_threadsafe(self._stop_watch(), loop)
+                future = asyncio.run_coroutine_threadsafe(self._stop_watch(), loop)
+                try:
+                    future.result(timeout=3)
+                except Exception:
+                    self.logger.exception("No se pudo detener ordenadamente el comprobador de yt-dlp.")
             return
         if self.client.is_ready() and self.client.loop:
             asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
