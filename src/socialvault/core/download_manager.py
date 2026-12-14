@@ -10,7 +10,7 @@ from ..services.metadata import write_metadata
 from ..services.instagram_archive import save_instagram_archive
 from ..services.thumbnail_generator import generate_thumbnail
 from ..services.rate_limit_guard import RateLimitGuard
-from ..services.storage_guard import StorageGuard
+from ..services.storage_guard import StorageGuard, storage_mount_error
 from ..services.duplicate_detector import reuse_identical_file
 from ..services.content_classifier import classify_content_type
 from ..utils.validators import normalize_title
@@ -132,6 +132,9 @@ class DownloadManager:
                     f"Plataforma: {post.platform} | Tipo: {post.content_type or 'pendiente de clasificar'} | ID: {post.original_id} | URL: {post.url}")
 
         try:
+            mount_error = storage_mount_error(root, self.settings)
+            if mount_error:
+                raise RuntimeError(mount_error)
             content_type = post.content_type or classify_content_type(post.platform, post.url)
             destination = download_directory(root, creator.name, post.platform, content_type=content_type)
             result = YtDlpDownloader(self.settings).download(
@@ -147,6 +150,9 @@ class DownloadManager:
             }]
 
             for media in media_files:
+                mount_error = storage_mount_error(root, self.settings)
+                if mount_error:
+                    raise RuntimeError(mount_error)
                 media_path = Path(media["path"])
                 duplicate_source = reuse_identical_file(self.session, media_path, media["sha256"])
                 if duplicate_source:
@@ -169,9 +175,15 @@ class DownloadManager:
                     size_bytes=media["size_bytes"], status="DOWNLOADED",
                 ))
 
+            mount_error = storage_mount_error(root, self.settings)
+            if mount_error:
+                raise RuntimeError(mount_error)
             generate_thumbnail(Path(result["path"]).parent, result["path"], self.settings.get("ffmpeg_location"))
 
             if post.platform == "instagram":
+                mount_error = storage_mount_error(root, self.settings)
+                if mount_error:
+                    raise RuntimeError(mount_error)
                 save_instagram_archive(Path(result["path"]).parent, {
                     "id": post.original_id, "title": post.title, "description": post.description,
                     "webpage_url": post.url, "content_type": content_type,
@@ -179,6 +191,7 @@ class DownloadManager:
 
             post.status, task.status = "DOWNLOADED", "DONE"
             task.next_retry_at = None
+            task.error = None
             self.session.commit()
             history.log("SUCCESS", f"Descarga completada: {post.title or post.original_id}",
                         f"Archivos: {len(media_files)} | Carpeta: {Path(result['path']).parent}")
