@@ -5,6 +5,7 @@ from rich.table import Table
 from rich.panel import Panel
 from sqlalchemy import select
 from dotenv import load_dotenv
+import uvicorn
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 from socialvault.config import load_settings
 from socialvault.database.database import Database
@@ -23,6 +24,7 @@ from socialvault.core.queue_manager import QueueManager
 from socialvault.core.scheduler import Scheduler
 from socialvault.services.statistics import collect_stats, format_updates_report
 from socialvault.services.backup import create_backup
+from socialvault.web.app import create_app
 
 console = Console()
 
@@ -145,6 +147,23 @@ def main():
                           updates_report=send_hourly_updates_report)
     downloader = DownloadManager(session, settings, logger, notifier)
     scheduler.start()
+    web_server = None
+    web_thread = None
+    if settings.get("web_enabled", True):
+        host = settings.get("web_host", "127.0.0.1")
+        web_token = os.getenv("SOCIALVAULT_WEB_TOKEN")
+        if host not in {"127.0.0.1", "localhost", "::1"} and not web_token:
+            logger.error("La biblioteca web no se inicia en una interfaz remota sin SOCIALVAULT_WEB_TOKEN.")
+        else:
+            web_server = uvicorn.Server(uvicorn.Config(
+                create_app(settings["download_dir"], access_token=web_token),
+                host=host,
+                port=int(settings.get("web_port", 8765)),
+                log_level=settings.get("log_level", "info").lower(),
+            ))
+            web_thread = threading.Thread(target=web_server.run, name="socialvault-web", daemon=True)
+            web_thread.start()
+            logger.info("Biblioteca web disponible en http://%s:%s", host, settings.get("web_port", 8765))
     update_bot = None
     if settings.get("ytdlp_auto_update_check", True) and settings.get("discord_update_bot_enabled") and os.getenv("DISCORD_BOT_TOKEN") and settings.get("discord_update_channel_id"):
         update_bot = YtDlpUpdateBot(os.getenv("DISCORD_BOT_TOKEN"), settings["discord_update_channel_id"],
@@ -177,6 +196,10 @@ def main():
                     update_bot.close()
                 if control_bot:
                     control_bot.close()
+                if web_server:
+                    web_server.should_exit = True
+                if web_thread:
+                    web_thread.join(timeout=5)
                 session.close()
                 if system_action == "pause_10m":
                     time.sleep(600)
@@ -203,6 +226,10 @@ def main():
             update_bot.close()
         if control_bot:
             control_bot.close()
+        if web_server:
+            web_server.should_exit = True
+        if web_thread:
+            web_thread.join(timeout=5)
         session.close()
 
 
