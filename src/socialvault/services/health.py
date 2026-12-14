@@ -6,19 +6,19 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from .storage_guard import StorageGuard
+from .storage_guard import StorageGuard, storage_mount_error
 
 
 def collect_health(settings: dict, session=None) -> list[dict]:
     checks = []
     root = Path(settings.get("download_dir", "downloads")).expanduser()
     mountpoint = settings.get("download_mountpoint")
-    require_mount = bool(settings.get("require_download_mount"))
-    mount_ok = not require_mount or bool(mountpoint and os.path.ismount(mountpoint))
+    mount_error = storage_mount_error(root, settings)
+    mount_ok = mount_error is None
     checks.append({
         "name": "Disco de descargas",
         "ok": mount_ok,
-        "detail": str(mountpoint or root) if mount_ok else f"No está montado: {mountpoint or 'sin configurar'}",
+        "detail": str(mountpoint or root) if mount_ok else mount_error,
     })
 
     if mount_ok:
