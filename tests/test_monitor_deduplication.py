@@ -25,24 +25,30 @@ class Logger:
     def exception(self, *args, **kwargs): pass
 
 
-def test_same_platform_publication_is_queued_only_once_across_channels(tmp_path, monkeypatch):
+def test_deduplicate_across_channels_but_not_across_creators(tmp_path, monkeypatch):
     db = Database(f"sqlite:///{tmp_path/'monitor.sqlite3'}")
     db.initialize()
     monkeypatch.setitem(monitor_module.ADAPTERS, "youtube", FakeAdapter)
     monkeypatch.setattr(monitor_module, "creator_directory", lambda name: tmp_path / name)
     with db.Session() as session:
-        first = Creator(name="creator-one")
-        second = Creator(name="creator-two")
-        session.add_all([first, second])
+        first_creator = Creator(name="creator-one")
+        second_creator = Creator(name="creator-two")
+        session.add_all([first_creator, second_creator])
         session.flush()
-        channel_one = Channel(creator_id=first.id, platform="youtube", url="https://youtube.com/@one")
-        channel_two = Channel(creator_id=second.id, platform="youtube", url="https://youtube.com/@two")
-        session.add_all([channel_one, channel_two])
+        channels = [
+            Channel(creator_id=first_creator.id, platform="youtube", url="https://youtube.com/@one"),
+            Channel(creator_id=first_creator.id, platform="youtube", url="https://youtube.com/@one-alt"),
+            Channel(creator_id=second_creator.id, platform="youtube", url="https://youtube.com/@two"),
+        ]
+        session.add_all(channels)
         session.commit()
 
         monitor = monitor_module.Monitor(session, Logger(), {})
-        monitor.check_channel(channel_one)
-        monitor.check_channel(channel_two)
+        for channel in channels:
+            monitor.check_channel(channel)
 
-        assert len(list(session.scalars(select(Post)))) == 1
-        assert len(list(session.scalars(select(QueueTask)))) == 1
+        posts = list(session.scalars(select(Post).order_by(Post.id)))
+        tasks = list(session.scalars(select(QueueTask).order_by(QueueTask.id)))
+        assert len(posts) == 2
+        assert len(tasks) == 2
+        assert {post.channel_id for post in posts} == {channels[0].id, channels[2].id}
