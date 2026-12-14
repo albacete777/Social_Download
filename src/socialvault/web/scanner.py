@@ -64,7 +64,7 @@ def scan_library(root: str | Path) -> list[dict]:
                     media_files = [
                         item for item in sorted(publication_dir.iterdir(), key=lambda p: p.name.casefold())
                         if item.is_file() and item.name != "miniatura.jpg" and _inside(item, library_root)
-                        and item.suffix.lower() in VIDEO_EXTENSIONS | IMAGE_EXTENSIONS
+                        and item.suffix.lower() in VIDEO_EXTENSIONS | IMAGE_EXTENSIONS and item.stat().st_size > 0
                     ]
                     if not media_files:
                         continue
