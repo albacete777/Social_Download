@@ -23,7 +23,8 @@ from socialvault.core.download_manager import DownloadManager
 from socialvault.core.queue_manager import QueueManager
 from socialvault.core.scheduler import Scheduler
 from socialvault.services.statistics import collect_stats, format_updates_report
-from socialvault.services.backup import create_backup
+from socialvault.services.backup import create_backup, prune_backups
+from socialvault.services.health import collect_health
 from socialvault.web.app import create_app
 
 console = Console()
@@ -55,6 +56,7 @@ def main():
     parser.add_argument("--list-creators", action="store_true")
     parser.add_argument("--maintenance", action="store_true")
     parser.add_argument("--backup", action="store_true")
+    parser.add_argument("--diagnostics", action="store_true")
     parser.add_argument("--statistics", action="store_true")
     parser.add_argument("--download-history", action="store_true")
     args = parser.parse_args()
@@ -93,6 +95,18 @@ def main():
         run_monitor(force=True)
         session.close()
         return
+
+    if args.diagnostics:
+        checks = collect_health(settings, session)
+        table = Table(title="SocialVault — diagnóstico")
+        table.add_column("Comprobación")
+        table.add_column("Estado")
+        table.add_column("Detalle")
+        for check in checks:
+            table.add_row(check["name"], "[green]OK[/green]" if check["ok"] else "[red]ERROR[/red]", check["detail"])
+        console.print(table)
+        session.close()
+        return 0 if all(check["ok"] for check in checks) else 1
 
     if args.backup:
         console.print(f"Backup creado: {create_backup(db)}")
@@ -143,8 +157,22 @@ def main():
             report = format_updates_report(collect_stats(report_session))
         notifier.send(report, category="updates")
 
-    scheduler = Scheduler(run_monitor, settings["monitor_interval_seconds"],
-                          updates_report=send_hourly_updates_report)
+    def scheduled_backup():
+        try:
+            target = create_backup(db)
+            removed = prune_backups(retention_days=settings.get("backup_retention_days", 14))
+            logger.info("Copia de seguridad creada: %s (%s copias antiguas retiradas).", target, len(removed))
+        except Exception:
+            logger.exception("No se pudo crear la copia de seguridad automática.")
+            notifier.send("**SocialVault — error de copia de seguridad**\nRevisa los logs del servicio.", category="alerts")
+
+    scheduler = Scheduler(
+        run_monitor,
+        settings["monitor_interval_seconds"],
+        updates_report=send_hourly_updates_report,
+        backup_job=scheduled_backup,
+        backup_interval_hours=settings.get("backup_interval_hours", 24),
+    )
     downloader = DownloadManager(session, settings, logger, notifier)
     scheduler.start()
     web_server = None
