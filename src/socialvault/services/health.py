@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -10,25 +11,27 @@ from .storage_guard import StorageGuard
 
 def collect_health(settings: dict, session=None) -> list[dict]:
     checks = []
-
     root = Path(settings.get("download_dir", "downloads")).expanduser()
-    require_mount = bool(settings.get("require_download_mount"))
     mountpoint = settings.get("download_mountpoint")
-    mount_ok = not require_mount or bool(mountpoint and __import__("os").path.ismount(mountpoint))
+    require_mount = bool(settings.get("require_download_mount"))
+    mount_ok = not require_mount or bool(mountpoint and os.path.ismount(mountpoint))
     checks.append({
         "name": "Disco de descargas",
         "ok": mount_ok,
         "detail": str(mountpoint or root) if mount_ok else f"No está montado: {mountpoint or 'sin configurar'}",
     })
 
-    try:
-        root.mkdir(parents=True, exist_ok=True)
-        probe = root / ".socialvault-write-test"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
-        checks.append({"name": "Permisos de biblioteca", "ok": True, "detail": str(root)})
-    except OSError as exc:
-        checks.append({"name": "Permisos de biblioteca", "ok": False, "detail": str(exc)})
+    if mount_ok:
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            probe = root / ".socialvault-write-test"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            checks.append({"name": "Permisos de biblioteca", "ok": True, "detail": str(root)})
+        except OSError as exc:
+            checks.append({"name": "Permisos de biblioteca", "ok": False, "detail": str(exc)})
+    else:
+        checks.append({"name": "Permisos de biblioteca", "ok": False, "detail": "Se omite la escritura porque el disco no está montado."})
 
     storage = StorageGuard(settings).check(root, force=True)
     checks.append({
@@ -40,7 +43,8 @@ def collect_health(settings: dict, session=None) -> list[dict]:
         ),
     })
 
-    ffmpeg_path = settings.get("ffmpeg_location") or shutil.which("ffmpeg")
+    ffmpeg_config = settings.get("ffmpeg_location")
+    ffmpeg_path = shutil.which(str(ffmpeg_config)) if ffmpeg_config else shutil.which("ffmpeg")
     checks.append({
         "name": "FFmpeg",
         "ok": bool(ffmpeg_path),
@@ -49,7 +53,8 @@ def collect_health(settings: dict, session=None) -> list[dict]:
 
     try:
         import yt_dlp
-        version = getattr(yt_dlp.version, "__version__", "instalado")
+        version_module = getattr(yt_dlp, "version", None)
+        version = getattr(version_module, "__version__", "instalado")
         checks.append({"name": "yt-dlp", "ok": True, "detail": str(version)})
     except Exception as exc:
         checks.append({"name": "yt-dlp", "ok": False, "detail": str(exc)})
@@ -62,15 +67,16 @@ def collect_health(settings: dict, session=None) -> list[dict]:
             checks.append({"name": "Base de datos", "ok": False, "detail": str(exc)})
 
     if settings.get("discord_control_bot_enabled"):
+        token_ok = bool(os.getenv("DISCORD_BOT_TOKEN"))
         checks.append({
             "name": "Bot Discord",
-            "ok": bool(__import__("os").getenv("DISCORD_BOT_TOKEN")),
-            "detail": "Token disponible." if __import__("os").getenv("DISCORD_BOT_TOKEN") else "Falta DISCORD_BOT_TOKEN en .env.",
+            "ok": token_ok,
+            "detail": "Token disponible." if token_ok else "Falta DISCORD_BOT_TOKEN en .env.",
         })
 
     if settings.get("web_enabled", True):
         remote = settings.get("web_host", "127.0.0.1") not in {"127.0.0.1", "localhost", "::1"}
-        token_ok = bool(__import__("os").getenv("SOCIALVAULT_WEB_TOKEN"))
+        token_ok = bool(os.getenv("SOCIALVAULT_WEB_TOKEN"))
         checks.append({
             "name": "Biblioteca web",
             "ok": not remote or token_ok,
