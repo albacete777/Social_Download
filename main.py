@@ -57,7 +57,6 @@ def main():
     parser.add_argument("--maintenance", action="store_true")
     parser.add_argument("--backup", action="store_true")
     parser.add_argument("--diagnostics", action="store_true")
-    parser.add_argument("--statistics", action="store_true")
     parser.add_argument("--download-history", action="store_true")
     args = parser.parse_args()
     settings = load_settings()
@@ -113,7 +112,7 @@ def main():
         session.close()
         return
 
-    if args.statistics or args.status:
+    if args.status:
         stats = collect_stats(session)
         table = Table(title="SocialVault — estado de la cola")
         table.add_column("Estado")
