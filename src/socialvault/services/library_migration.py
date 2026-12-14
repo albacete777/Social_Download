@@ -55,7 +55,10 @@ def migrate_download_library(session, configured_root: str | Path, logger=None) 
     """
     log = logger or logging.getLogger("socialvault.migration")
     root = Path(configured_root).expanduser()
-    root.mkdir(parents=True, exist_ok=True)
+    # No crear el punto de montaje si el disco configurado no está disponible.
+    if not root.is_dir():
+        log.warning("Se omite la migración: la carpeta de descargas no está montada o no existe: %s", root)
+        return {"moved": 0, "recovered": 0, "skipped": 0}
     root = root.resolve()
 
     # Índice de medios por ID para recuperar archivos aunque SQLite conserve
