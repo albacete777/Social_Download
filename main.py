@@ -173,6 +173,8 @@ def main():
         backup_interval_hours=settings.get("backup_interval_hours", 24),
     )
     downloader = DownloadManager(session, settings, logger, notifier)
+    if not list(Path("backups").glob("socialvault-*.sqlite3")):
+        scheduled_backup()
     scheduler.start()
     web_server = None
     web_thread = None
