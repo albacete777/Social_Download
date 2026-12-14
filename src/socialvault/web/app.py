@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import base64
+import hmac
 import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 
 from .scanner import VIDEO_EXTENSIONS, IMAGE_EXTENSIONS, scan_library
 
@@ -24,9 +26,34 @@ def _stream_file(path: Path, start: int, length: int):
             yield chunk
 
 
-def create_app(download_root: str | Path) -> FastAPI:
+def _authorized(request: Request, token: str) -> bool:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        supplied = header[7:].strip()
+    elif header.lower().startswith("basic "):
+        try:
+            decoded = base64.b64decode(header[6:], validate=True).decode("utf-8")
+            _, supplied = decoded.split(":", 1)
+        except (ValueError, UnicodeDecodeError):
+            return False
+    else:
+        return False
+    return hmac.compare_digest(supplied, token)
+
+
+def create_app(download_root: str | Path, access_token: str | None = None) -> FastAPI:
     root = Path(download_root).expanduser().resolve()
     app = FastAPI(title="SocialVault Library", docs_url=None, redoc_url=None)
+
+    @app.middleware("http")
+    async def protect_remote_access(request: Request, call_next):
+        if access_token and not _authorized(request, access_token):
+            return JSONResponse(
+                {"detail": "Autenticación requerida"},
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="SocialVault Library"'},
+            )
+        return await call_next(request)
 
     @app.get("/")
     async def index():
