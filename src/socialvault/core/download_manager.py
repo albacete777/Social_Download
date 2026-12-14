@@ -10,6 +10,7 @@ from ..services.metadata import write_metadata
 from ..services.instagram_archive import save_instagram_archive
 from ..services.thumbnail_generator import generate_thumbnail
 from ..services.rate_limit_guard import RateLimitGuard
+from ..services.storage_guard import StorageGuard
 from ..services.content_classifier import classify_content_type
 from ..utils.validators import normalize_title
 
@@ -42,6 +43,7 @@ class DownloadManager:
     def __init__(self, session, settings, logger, notifier=None):
         self.session, self.settings, self.logger, self.notifier = session, settings, logger, notifier
         self.rate_guard = RateLimitGuard(backoff=settings.get("rate_limit_backoff_seconds"))
+        self.storage_guard = StorageGuard(settings)
 
     def process_one(self):
         if get_runtime_value(self.session, "queue_mode", "running") != "running":
@@ -94,6 +96,23 @@ class DownloadManager:
 
         creator = ch.creator
         history = HistoryLogger(creator_directory(creator.name))
+        root = self.settings.get("download_dir", "downloads")
+        storage = self.storage_guard.check(root)
+        if storage.warning:
+            self.logger.warning(
+                "Almacenamiento cercano al límite: %.2f GB usados.",
+                storage.used_bytes / (1024 ** 3),
+            )
+        if not storage.allowed:
+            self.logger.error("Cola pausada por almacenamiento: %s", storage.reason)
+            set_runtime_value(self.session, "queue_mode", "paused")
+            if self.notifier:
+                self.notifier.send(
+                    f"**SocialVault — cola pausada por almacenamiento**\n{storage.reason}\n"
+                    "Libera espacio o conecta el disco y pulsa Encender para continuar.",
+                    category="alerts",
+                )
+            return False
         task.status, post.status = "DOWNLOADING", "DOWNLOADING"
         task.attempts += 1
         self.session.commit()
@@ -101,13 +120,13 @@ class DownloadManager:
                     f"Plataforma: {post.platform} | Tipo: {post.content_type or 'pendiente de clasificar'} | ID: {post.original_id} | URL: {post.url}")
 
         try:
-            root = self.settings.get("download_dir", "downloads")
             content_type = post.content_type or classify_content_type(post.platform, post.url)
             destination = download_directory(root, creator.name, post.platform, content_type=content_type)
             result = YtDlpDownloader(self.settings).download(
                 post.url, destination, post.original_id, title=post.title, platform=post.platform
             )
             self.rate_guard.reset()
+            self.storage_guard.invalidate()
             info = result.get("info") or {}
             post.title = normalize_title(info.get("title") or post.title)
             post.description = post.description or info.get("description")
