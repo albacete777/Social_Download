@@ -19,7 +19,8 @@ from socialvault.core.monitor import Monitor
 from socialvault.core.download_manager import DownloadManager
 from socialvault.core.queue_manager import QueueManager
 from socialvault.core.scheduler import Scheduler
-from socialvault.services.statistics import collect_stats
+from socialvault.services.statistics import collect_stats, format_updates_report
+from socialvault.services.library_migration import migrate_download_library
 from socialvault.services.backup import create_backup
 from socialvault.services.file_renamer import rename_download
 
@@ -118,19 +119,13 @@ def main():
         session.close()
         return
 
-    # Migra nombres antiguos de descargas al título real de cada publicación.
-    migrated = 0
-    for record in session.scalars(select(Download).where(Download.path.is_not(None))):
-        post = session.get(Post, record.post_id)
-        if post and record.path:
-            post.title = normalize_title(post.title)
-            new_path = rename_download(record.path, post.title, post.original_id)
-            if new_path and new_path != record.path:
-                record.path = new_path
-                migrated += 1
-    if migrated or session.dirty:
-        session.commit()
-        logger.info("Se actualizaron %s nombres de archivos antiguos.", migrated)
+    # Reorganiza medios dentro de la raíz configurada en settings.json.
+    migration = migrate_download_library(session, settings["download_dir"], logger)
+    if any(migration.values()):
+        logger.info(
+            "Migración de descargas: %s movidas, %s recuperadas, %s omitidas.",
+            migration["moved"], migration["recovered"], migration["skipped"],
+        )
 
     # Recupera tareas interrumpidas por un apagado o reinicio inesperado.
     QueueManager(session).recover()
@@ -142,7 +137,17 @@ def main():
     # Primera exploración inmediata: no espera al primer intervalo de 5 minutos.
     run_monitor()
     console.print(Panel("SocialVault iniciado. Ctrl+C para detener.", title="SocialVault"))
-    scheduler = Scheduler(run_monitor, settings["monitor_interval_seconds"])
+    def send_hourly_updates_report():
+        # Sesión independiente para no compartir SQLAlchemy entre hilos.
+        with db.Session() as report_session:
+            report = format_updates_report(collect_stats(report_session))
+        notifier.send(report, category="updates")
+
+    scheduler = Scheduler(
+        run_monitor,
+        settings["monitor_interval_seconds"],
+        updates_report=send_hourly_updates_report,
+    )
     downloader = DownloadManager(session, settings, logger, notifier)
     scheduler.start()
     update_bot = None
