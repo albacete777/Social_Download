@@ -4,12 +4,13 @@ import asyncio
 import logging
 import threading
 from collections import Counter
+from datetime import timezone
 
 import discord
 from discord import app_commands
 from sqlalchemy import select
 
-from ..database.models import QueueTask, Post, Channel, Creator
+from ..database.models import QueueTask, Post, Channel, Creator, AuditLog
 from .runtime_state import get_runtime_value, set_runtime_value, request_system_action
 from .health import collect_health
 
@@ -41,11 +42,27 @@ class DiscordControlBot:
     async def _require(self, interaction: discord.Interaction, permission: str) -> bool:
         if self._allowed(interaction, permission):
             return True
+        self._audit(interaction, f"permission:{permission}", "denied", "Permiso insuficiente.")
         await interaction.response.send_message(
             "No tienes permiso para utilizar esta función de SocialVault.",
             ephemeral=True,
         )
         return False
+
+    def _audit(self, interaction: discord.Interaction, action: str, result: str, details: str = ""):
+        try:
+            user = interaction.user
+            with self.Session() as session:
+                session.add(AuditLog(
+                    actor_id=str(user.id),
+                    actor_name=str(getattr(user, "display_name", getattr(user, "name", user.id)))[:160],
+                    action=action[:100],
+                    result=result[:40],
+                    details=details[:2000] if details else None,
+                ))
+                session.commit()
+        except Exception:
+            self.logger.exception("No se pudo guardar la auditoría de Discord.")
 
     def _set_queue_mode(self, mode: str):
         with self.Session() as session:
@@ -73,6 +90,7 @@ class DiscordControlBot:
                 if not await bot._require(interaction, "queue_control"):
                     return
                 bot._set_queue_mode(mode)
+                bot._audit(interaction, f"queue:{mode}", "applied", "La orden se aplicó a la cola persistente.")
                 await interaction.response.send_message(
                     f"Cola {label}. La descarga que ya esté en curso podrá terminar.",
                     ephemeral=True,
@@ -101,7 +119,16 @@ class DiscordControlBot:
                 if not await bot._require(interaction, "system_control"):
                     return
                 with bot.Session() as session:
-                    accepted = request_system_action(session, self.action)
+                    accepted = request_system_action(
+                        session, self.action,
+                        actor_id=str(interaction.user.id),
+                        actor_name=str(getattr(interaction.user, "display_name", getattr(interaction.user, "name", "Discord user"))),
+                    )
+                bot._audit(
+                    interaction, f"system:{self.action}",
+                    "queued" if accepted else "rejected",
+                    "Operación pendiente hasta terminar la descarga activa." if accepted else "Ya había otra operación pendiente.",
+                )
                 message = (
                     f"Operación {self.label} solicitada. Se ejecutará al terminar la descarga activa."
                     if accepted else
@@ -112,6 +139,7 @@ class DiscordControlBot:
 
             @discord.ui.button(label="Cancelar", style=discord.ButtonStyle.secondary)
             async def cancel(self, interaction, button):
+                bot._audit(interaction, f"system:{self.action}", "cancelled", "El usuario canceló la confirmación.")
                 await interaction.response.send_message("Operación cancelada.", ephemeral=True)
                 self.stop()
 
@@ -313,6 +341,32 @@ class DiscordControlBot:
                 embed=discord.Embed(title="SocialVault · Errores recientes", description=content[:4000]),
                 ephemeral=True,
             )
+
+        @self.tree.command(name="actividad", description="Ver el historial de acciones y operaciones")
+        async def actividad(interaction: discord.Interaction):
+            if not await self._require(interaction, "view"):
+                return
+            with self.Session() as session:
+                records = list(session.scalars(
+                    select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(15)
+                ))
+            lines = []
+            for record in records:
+                created = record.created_at
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                timestamp = created.astimezone().strftime("%d/%m %H:%M")
+                actor = (record.actor_name or record.actor_id).replace("\\n", " ")[:35]
+                details = (record.details or "").replace("\\n", " ").replace(chr(96), "'")[:100]
+                lines.append(
+                    f"`{timestamp}` **{actor}** · {record.action} · **{record.result}**"
+                    + (f"\n> {details}" if details else "")
+                )
+            embed = discord.Embed(
+                title="SocialVault · Actividad reciente",
+                description="\n\n".join(lines) if lines else "Todavía no hay acciones registradas.",
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
 
     def start(self) -> bool:
         if not self.token:
