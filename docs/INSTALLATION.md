@@ -82,7 +82,7 @@ El acceso web no local requiere un token en .env y debe exponerse mediante HTTPS
 
 El bot de control es opcional. Si lo activas, añade el bot a tu servidor con los permisos de aplicaciones/comandos necesarios. El instalador solicita el token, tu ID de usuario y los IDs de roles autorizados.
 
-Comandos: /control, /sistema, /estado, /cola, /errores y /salud.
+Comandos: /control, /sistema, /estado, /cola, /errores, /actividad y /salud.
 
 ## Inicio automático (opcional)
 
