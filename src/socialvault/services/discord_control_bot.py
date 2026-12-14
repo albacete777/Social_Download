@@ -187,10 +187,11 @@ class DiscordControlBot:
                 "QUEUED": "En cola", "DOWNLOADING": "Descargando", "DONE": "Descargados",
                 "FAILED": "Fallidos", "RETRY_WAIT": "Reintentando", "PAUSED": "En espera",
             }
-            lines = [f"**Cola:** {mode}"]
+            table = ["Estado              Cantidad", "-----------------------------"]
             for key in ("QUEUED", "DOWNLOADING", "DONE", "RETRY_WAIT", "FAILED", "PAUSED"):
-                lines.append(f"{labels[key]}: **{counts.get(key, 0)}**")
-            embed = discord.Embed(title="SocialVault · Estado", description="\n".join(lines))
+                table.append(f"{labels[key]:<20}{counts.get(key, 0):>6}")
+            description = f"Cola: **{mode}**\n\n" + chr(96) * 3 + "text\n" + "\n".join(table) + "\n" + chr(96) * 3
+            embed = discord.Embed(title="SocialVault · Estado", description=description)
             await interaction.response.send_message(embed=embed, ephemeral=True)
 
         @self.tree.command(name="cola", description="Ver las próximas publicaciones pendientes")
