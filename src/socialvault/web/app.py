@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 
 from .scanner import VIDEO_EXTENSIONS, IMAGE_EXTENSIONS, scan_library
+from ..services.storage_guard import storage_mount_error
 
 CHUNK_SIZE = 1024 * 1024
 WEB_ROOT = Path(__file__).resolve().parent
@@ -51,7 +52,10 @@ def create_app(
     root = Path(download_root).expanduser().resolve()
 
     def storage_available() -> bool:
-        return not require_mount or bool(mountpoint and os.path.ismount(mountpoint))
+        return storage_mount_error(
+            root,
+            {"require_download_mount": require_mount, "download_mountpoint": mountpoint},
+        ) is None
     app = FastAPI(title="SocialVault Library", docs_url=None, redoc_url=None)
 
     @app.middleware("http")
