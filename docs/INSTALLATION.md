@@ -84,14 +84,14 @@ El bot de control es opcional. Si lo activas, añade el bot a tu servidor con lo
 
 Comandos: /control, /sistema, /estado, /cola, /errores, /actividad y /salud.
 
-## Inicio automático (opcional)
+## Inicio automático
 
-Después de instalar, ejecuta:
+Al terminar la configuración, el instalador pregunta si quieres habilitar el inicio automático. En Raspberry Pi se recomienda responder **Sí**: crea y habilita `socialvault.service` con el mismo Python del entorno virtual, y arranca SocialVault. Si prefieres configurarlo después, ejecuta:
 
 - Windows: .\.venv\Scripts\python.exe scripts/autostart.py
 - macOS/Linux: .venv/bin/python scripts/autostart.py
 
-El script configura el inicio automático del usuario. En Linux, para iniciar con el encendido aunque no haya sesión abierta:
+El script configura el inicio automático del usuario y habilita el servicio. En Raspberry Pi, para iniciar con el encendido aunque no haya sesión abierta:
 
 ~~~bash
 sudo loginctl enable-linger "$USER"
