@@ -346,7 +346,7 @@ def main():
     from socialvault.config import load_settings
     try:
         settings = load_settings(settings_path)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, TypeError) as exc:
         raise SystemExit(f"Configuración no válida; no se habilitará el inicio automático: {exc}") from exc
 
     console.print("[green]Instalación de dependencias y configuración completadas.[/green]")
