@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MAIN = ROOT / "main.py"
-PYTHON = Path(sys.executable).resolve()
+PYTHON = Path(os.path.abspath(sys.executable))
 APP_NAME = "SocialVault"
 
 
