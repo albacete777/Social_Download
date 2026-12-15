@@ -29,6 +29,9 @@ def test_instance_lock_is_inherited_across_exec(tmp_path, monkeypatch):
     assert os.get_inheritable(descriptor)
     assert os.environ["SOCIALVAULT_LOCK_FD"] == str(descriptor)
 
+    duplicate = os.dup(descriptor)
+    os.environ["SOCIALVAULT_LOCK_FD"] = str(duplicate)
     inherited = main.acquire_instance_lock(lock_path)
-    assert inherited.fileno() == descriptor
+    assert inherited.fileno() == duplicate
     inherited.close()
+    first.close()
