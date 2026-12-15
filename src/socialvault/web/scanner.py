@@ -22,8 +22,10 @@ def _inside(path: Path, root: Path) -> bool:
         return False
 
 
-def _read_metadata(media_path: Path) -> dict:
+def _read_metadata(media_path: Path, library_root: Path | None = None) -> dict:
     sidecar = media_path.with_suffix(".json")
+    if sidecar.is_symlink() or (library_root is not None and not _inside(sidecar, library_root)):
+        return {}
     if not sidecar.is_file():
         return {}
     try:
@@ -69,11 +71,11 @@ def scan_library(root: str | Path) -> list[dict]:
                     if not media_files:
                         continue
 
-                    metadata_by_file = [_read_metadata(item) for item in media_files]
+                    metadata_by_file = [_read_metadata(item, library_root) for item in media_files]
                     metadata = next((item for item in metadata_by_file if item), {})
                     media = []
                     for item in media_files:
-                        item_metadata = _read_metadata(item)
+                        item_metadata = _read_metadata(item, library_root)
                         kind = "image" if item.suffix.lower() in IMAGE_EXTENSIONS else "video"
                         relative = item.relative_to(library_root).as_posix()
                         media.append({
