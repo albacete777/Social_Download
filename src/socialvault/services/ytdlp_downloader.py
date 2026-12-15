@@ -240,6 +240,11 @@ class YtDlpDownloader:
                 or (isinstance(entries, (list, tuple)) and len(entries) > 1)
             )
         )
+        if is_multi_media and isinstance(entries, (list, tuple)) and len(candidates) < len(entries):
+            raise RuntimeError(
+                f"Publicación multimedia incompleta: el extractor anunció {len(entries)} elementos "
+                f"y solo se encontraron {len(candidates)} archivos válidos."
+            )
         if not is_multi_media and len(candidates) > 1:
             candidates = [max(candidates, key=lambda path: path.stat().st_size)]
         elif is_multi_media and isinstance(entries, (list, tuple)):
