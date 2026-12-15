@@ -342,7 +342,17 @@ def main():
     console.print("[green]Instalación de dependencias y configuración completadas.[/green]")
     console.print(f"Carpeta de vídeos: {settings['download_dir']}")
     console.print(f"Discord: {'activado' if settings.get('discord_enabled') else 'desactivado'}")
-    console.print(f"Ejecuta: {python} main.py")
+
+    if Confirm.ask("¿Configurar SocialVault para que se inicie automáticamente y se recupere si se reinicia la Raspberry Pi?", default=True):
+        run([python, "scripts/autostart.py"])
+        if platform.system() == "Linux":
+            console.print(
+                "[yellow]Para que también arranque al encender la Raspberry Pi sin iniciar sesión, "
+                "ejecuta una vez: sudo loginctl enable-linger \"$USER\"[/yellow]"
+            )
+    else:
+        console.print("[yellow]Inicio automático no configurado. Puedes activarlo después con scripts/autostart.py.[/yellow]")
+        console.print(f"Ejecuta manualmente: {python} main.py")
 
 
 if __name__ == "__main__":
