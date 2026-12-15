@@ -64,6 +64,15 @@ def acquire_instance_lock(lock_path=None):
     handle.flush()
     return handle
 
+
+def preserve_instance_lock_for_exec(handle):
+    """Keep the same OS lock held when an update replaces this process with execv."""
+    if handle is None:
+        return
+    os.set_inheritable(handle.fileno(), True)
+    os.environ["SOCIALVAULT_LOCK_FD"] = str(handle.fileno())
+
+
 def add_channel(session, creator_name, url):
     platform, url = validate_channel_url(url)
     creator = session.scalar(select(Creator).where(Creator.name == creator_name))
