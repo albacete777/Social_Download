@@ -340,6 +340,15 @@ def main():
     configure_advanced_settings(settings)
     save_settings(settings)
 
+    # Validate the exact persisted configuration before enabling a service;
+    # otherwise systemd could repeatedly restart an invalid installation.
+    sys.path.insert(0, str(ROOT / "src"))
+    from socialvault.config import load_settings
+    try:
+        settings = load_settings(settings_path)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"Configuración no válida; no se habilitará el inicio automático: {exc}") from exc
+
     console.print("[green]Instalación de dependencias y configuración completadas.[/green]")
     console.print(f"Carpeta de vídeos: {settings['download_dir']}")
     console.print(f"Discord: {'activado' if settings.get('discord_enabled') else 'desactivado'}")
