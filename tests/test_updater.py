@@ -11,7 +11,7 @@ def test_updater_refuses_untracked_local_files(tmp_path, monkeypatch):
     monkeypatch.setattr(updater, "ROOT", tmp_path)
     calls = []
 
-    def fake_run(*args, cwd, check=True, text=True, capture_output=True):
+    def fake_run(*args, cwd=None, check=True, text=True, capture_output=True):
         command = list(args)
         calls.append(tuple(command))
         if command[:3] == ["git", "branch", "--show-current"]:
