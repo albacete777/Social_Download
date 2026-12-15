@@ -12,6 +12,7 @@ def test_updater_refuses_untracked_local_files(tmp_path, monkeypatch):
     calls = []
 
     def fake_run(args, cwd, check=True, text=True, capture_output=True):
+        args = list(args)
         calls.append(tuple(args))
         if args[:3] == ["git", "branch", "--show-current"]:
             return subprocess.CompletedProcess(args, 0, stdout="main\n", stderr="")
