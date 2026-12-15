@@ -63,6 +63,8 @@ def test_updater_rollback_removes_only_new_untracked_code_and_restores_local_con
         elif command[:3] == [sys.executable, "-m", "pip"]:
             if "freeze" in command:
                 stdout = "yt-dlp==2026.1.1\n"
+        elif command[:3] == [sys.executable, "-m", "compileall"]:
+            pass
         elif command[:3] == [sys.executable, "-m", "pytest"]:
             code = 1
         else:
