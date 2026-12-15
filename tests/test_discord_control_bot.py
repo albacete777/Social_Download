@@ -92,6 +92,10 @@ def test_discord_queue_button_persists_mode_and_audit_actor(tmp_path):
     asyncio.run(command.callback(interaction))
     view = interaction.response.payload["view"]
     asyncio.run(view._apply(interaction, "paused", "pausada"))
+    assert all(button.disabled for button in view.children)
+    assert interaction.message.payload["view"] is view
+    # Old controls cannot override the action or write a second audit entry.
+    asyncio.run(view._apply(interaction, "stopped", "detenida"))
 
     with db.Session() as session:
         mode = session.get(ApplicationSetting, "queue_mode")
