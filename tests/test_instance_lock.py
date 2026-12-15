@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -17,3 +18,17 @@ def test_instance_lock_prevents_two_queue_workers(tmp_path):
 
     second = main.acquire_instance_lock(lock_path)
     second.close()
+
+
+
+def test_instance_lock_is_inherited_across_exec(tmp_path, monkeypatch):
+    lock_path = tmp_path / "socialvault.lock"
+    first = main.acquire_instance_lock(lock_path)
+    main.preserve_instance_lock_for_exec(first)
+    descriptor = first.fileno()
+    assert os.get_inheritable(descriptor)
+    assert os.environ["SOCIALVAULT_LOCK_FD"] == str(descriptor)
+
+    inherited = main.acquire_instance_lock(lock_path)
+    assert inherited.fileno() == descriptor
+    inherited.close()
