@@ -89,11 +89,11 @@ Las acciones del sistema se confirman y quedan pendientes hasta que termine la d
 
 Se necesita Python 3.11+, Git y FFmpeg recomendado.
 
-### Raspberry Pi / Debian / Ubuntu
+### Raspberry Pi / Debian / Ubuntu (Raspberry Pi OS de 64 bits recomendado)
 
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip git ffmpeg
+sudo apt install -y python3 python3-venv python3-dev python3-pip build-essential git ffmpeg libjpeg-dev zlib1g-dev libfreetype6-dev
 git clone https://github.com/albacete777/Social_Download.git
 cd Social_Download
 python3 -m venv .venv
@@ -101,10 +101,10 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python setup.py
 .venv/bin/python main.py --diagnostics
-.venv/bin/python main.py
+systemctl --user status socialvault.service --no-pager -l
 ```
 
-El asistente solicita la carpeta de descargas, comprueba si se trata de un punto de montaje externo, configura Discord opcional, el acceso web, los límites de almacenamiento y la retención de copias.
+El asistente solicita la carpeta de descargas, comprueba si se trata de un punto de montaje externo, configura Discord opcional, el acceso web, los límites de almacenamiento y la retención de copias. También ofrece habilitar `socialvault.service` automáticamente. Si lo habilitas, no ejecutes `main.py` manualmente: el servicio ya estará funcionando. Para que arranque incluso sin iniciar sesión, ejecuta una vez `sudo loginctl enable-linger "$USER"`.
 
 ### Windows
 
