@@ -179,7 +179,10 @@ class YtDlpDownloader:
             "instagram": "instagram_cookies_file",
         }.get(platform)
         cookie_file = self.settings.get(cookie_setting) if cookie_setting else None
-        opts = {
+        # Extra yt-dlp settings may tune extractors, but cannot override the
+        # private staging path, resume behavior, safety hooks or output policy.
+        opts = dict(self.settings.get("ytdlp_options", {}))
+        opts.update({
             "format": self._format(),
             "outtmpl": str(staging / "%(title).150B [%(id)s].%(ext)s"),
             "noplaylist": True,
@@ -192,14 +195,12 @@ class YtDlpDownloader:
             "no_warnings": False,
             "merge_output_format": self.settings.get("preferred_format", "mp4"),
             "ffmpeg_location": self.settings.get("ffmpeg_location"),
-        }
+        })
         if cookie_file:
             cookie_path = Path(cookie_file).expanduser()
             if not cookie_path.is_file():
                 raise FileNotFoundError(f"No existe el archivo de cookies configurado: {cookie_path}")
             opts["cookiefile"] = str(cookie_path.resolve())
-        opts.update(self.settings.get("ytdlp_options", {}))
-
         try:
             with YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=True)
