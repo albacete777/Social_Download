@@ -102,16 +102,23 @@ class DiscordControlBot:
         class QueueControlView(ExpiringView):
             def __init__(self):
                 super().__init__(timeout=300)
+                self._used = False
 
             async def _apply(self, interaction, mode, label):
                 if not await bot._require(interaction, "queue_control"):
                     return
+                if self._used:
+                    await interaction.response.send_message("Estos controles ya se utilizaron. Ejecuta /control para obtener botones nuevos.", ephemeral=True)
+                    return
+                self._used = True
                 bot._set_queue_mode(mode)
                 bot._audit(interaction, f"queue:{mode}", "applied", "La orden se aplicó a la cola persistente.")
                 await interaction.response.send_message(
                     f"Cola {label}. La descarga que ya esté en curso podrá terminar.",
                     ephemeral=True,
                 )
+                await self.disable_message()
+                self.stop()
 
             @discord.ui.button(label="Encender", style=discord.ButtonStyle.success, emoji="▶️")
             async def start_queue(self, interaction, button):
@@ -165,10 +172,15 @@ class DiscordControlBot:
         class SystemControlView(ExpiringView):
             def __init__(self):
                 super().__init__(timeout=300)
+                self._used = False
 
             async def _request(self, interaction, action, label):
                 if not await bot._require(interaction, "system_control"):
                     return
+                if self._used:
+                    await interaction.response.send_message("Este panel ya se utilizó. Ejecuta /sistema para obtener botones nuevos.", ephemeral=True)
+                    return
+                self._used = True
                 confirmation = ConfirmSystemView(action, label)
                 await interaction.response.send_message(
                     f"¿Confirmas la operación **{label}**? La descarga activa terminará antes.",
@@ -176,6 +188,8 @@ class DiscordControlBot:
                     ephemeral=True,
                 )
                 confirmation.message = await interaction.original_response()
+                await self.disable_message()
+                self.stop()
 
             @discord.ui.button(label="Parar 10 minutos", style=discord.ButtonStyle.primary, emoji="⏱️")
             async def pause_ten_minutes(self, interaction, button):
