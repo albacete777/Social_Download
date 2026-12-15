@@ -149,23 +149,10 @@ def main():
     QueueManager(session).recover()
     if args.download_history:
         console.print("Buscando publicaciones disponibles en los perfiles registrados...")
-        run_monitor()
     run_monitor()
 
-    # Update YouTube Shorts classification on every startup, without any
-    # filesystem migration or automatic movement of previously downloaded files.
-    with operation_lock:
-        with db.Session() as shorts_session:
-            shorts_monitor = Monitor(shorts_session, logger, settings, session_factory=db.Session)
-            youtube_channels = list(shorts_session.scalars(
-                select(Channel).where(Channel.active.is_(True), Channel.platform == "youtube")
-            ))
-            for youtube_channel in youtube_channels:
-                try:
-                    shorts_monitor.check_channel(youtube_channel)
-                except Exception:
-                    logger.exception("No se pudo actualizar la clasificación de Shorts de %s", youtube_channel.url)
-                    shorts_session.rollback()
+    # A single startup scan classifies new YouTube Shorts from extractor metadata.
+    # Do not force a second full request to every YouTube channel on each restart.
 
     console.print(Panel("SocialVault iniciado. Ctrl+C para detener.", title="SocialVault"))
 
