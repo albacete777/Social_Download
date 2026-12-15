@@ -220,6 +220,9 @@ class YtDlpDownloader:
             raise
 
         assert_storage_available()
+        final_storage_check = self.storage_guard.check(base_destination, force=True)
+        if not final_storage_check.allowed:
+            raise RuntimeError(final_storage_check.reason or "Se ha alcanzado un límite de almacenamiento.")
         candidates = self._media_candidates(staging, post_id)
         if prepared and prepared.is_file() and prepared.suffix.lower() in self.MEDIA_EXTENSIONS:
             if prepared not in candidates and prepared.stat().st_size > 0:
