@@ -149,7 +149,7 @@ def main():
     QueueManager(session).recover()
     if args.download_history:
         console.print("Buscando publicaciones disponibles en los perfiles registrados...")
-    run_monitor()
+    run_monitor(force=args.download_history)
 
     # A single startup scan classifies new YouTube Shorts from extractor metadata.
     # Do not force a second full request to every YouTube channel on each restart.
