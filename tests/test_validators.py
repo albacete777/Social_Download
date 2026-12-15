@@ -27,3 +27,28 @@ def test_safe_filename_respects_utf8_byte_limit_without_broken_characters():
 def test_normalize_title_decodes_entities_without_corrupting_letters():
     assert normalize_title("Tom &amp; Jerry") == "Tom & Jerry"
     assert normalize_title("xylophone") == "xylophone"
+
+
+def test_channel_url_validation_accepts_supported_profile_patterns():
+    from socialvault.utils.validators import validate_channel_url
+
+    assert validate_channel_url("https://www.youtube.com/@creator")[0] == "youtube"
+    assert validate_channel_url("https://www.youtube.com/channel/UC123/videos")[0] == "youtube"
+    assert validate_channel_url("https://www.instagram.com/creator/")[0] == "instagram"
+    assert validate_channel_url("https://www.tiktok.com/@creator")[0] == "tiktok"
+
+
+def test_channel_url_validation_rejects_video_and_post_urls():
+    import pytest
+    from socialvault.utils.validators import validate_channel_url
+
+    invalid = [
+        "https://www.youtube.com/watch?v=video123",
+        "https://www.youtube.com/",
+        "https://www.instagram.com/p/post123/",
+        "https://www.instagram.com/reel/reel123/",
+        "https://www.tiktok.com/@creator/video/123",
+    ]
+    for url in invalid:
+        with pytest.raises(ValueError):
+            validate_channel_url(url)
