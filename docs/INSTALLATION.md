@@ -37,7 +37,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python setup.py
 .venv/bin/python main.py --diagnostics
-.venv/bin/python main.py
+systemctl --user status socialvault.service --no-pager -l
 ~~~
 
 ## Linux / Raspberry Pi
@@ -91,7 +91,7 @@ Al terminar la configuración, el instalador pregunta si quieres habilitar el in
 - Windows: .\.venv\Scripts\python.exe scripts/autostart.py
 - macOS/Linux: .venv/bin/python scripts/autostart.py
 
-El script configura el inicio automático del usuario y habilita el servicio. En Raspberry Pi, para iniciar con el encendido aunque no haya sesión abierta:
+El script configura el inicio automático del usuario y habilita el servicio. Si el instalador ya lo ha habilitado, no ejecutes `main.py` manualmente: el servicio ya está en marcha. En Raspberry Pi, para iniciar con el encendido aunque no haya sesión abierta:
 
 ~~~bash
 sudo loginctl enable-linger "$USER"
