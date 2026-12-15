@@ -42,11 +42,11 @@ python3 -m venv .venv
 
 ## Linux / Raspberry Pi
 
-Debian y Ubuntu:
+Debian, Ubuntu y Raspberry Pi OS (se recomienda la edición de 64 bits para Raspberry Pi):
 
 ~~~bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip git ffmpeg
+sudo apt install -y python3 python3-venv python3-dev python3-pip build-essential git ffmpeg libjpeg-dev zlib1g-dev libfreetype6-dev
 git clone https://github.com/albacete777/Social_Download.git
 cd Social_Download
 python3 -m venv .venv
