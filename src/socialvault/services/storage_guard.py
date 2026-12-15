@@ -62,7 +62,6 @@ class StorageGuard:
         if not root.is_dir():
             return 0
         for current, dirs, files in os.walk(root, followlinks=False):
-            dirs[:] = [name for name in dirs if not name.startswith(".socialvault-")]
             for name in files:
                 path = Path(current) / name
                 try:
