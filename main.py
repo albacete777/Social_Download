@@ -30,6 +30,34 @@ from socialvault.web.app import create_app
 console = Console()
 
 
+
+def acquire_instance_lock(lock_path=None):
+    """Prevent a second SocialVault worker from processing the same queue."""
+    path = Path(lock_path) if lock_path is not None else Path(__file__).resolve().parent / ".socialvault.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = path.open("a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0)
+            if not handle.read(1):
+                handle.seek(0)
+                handle.write(" ")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (OSError, BlockingIOError) as exc:
+        handle.close()
+        raise SystemExit("Ya hay otra instancia de SocialVault en ejecución; no se iniciará un segundo trabajador.") from exc
+    handle.seek(0)
+    handle.truncate()
+    handle.write(f"{os.getpid()}\\n")
+    handle.flush()
+    return handle
+
 def add_channel(session, creator_name, url):
     platform, url = validate_channel_url(url)
     creator = session.scalar(select(Creator).where(Creator.name == creator_name))
@@ -59,6 +87,9 @@ def main():
     parser.add_argument("--diagnostics", action="store_true")
     parser.add_argument("--download-history", action="store_true")
     args = parser.parse_args()
+    instance_lock = None
+    if not (args.status or args.list_creators or args.diagnostics):
+        instance_lock = acquire_instance_lock()
     settings = load_settings()
     logger = configure_logging(settings["log_level"])
     db = Database()
