@@ -69,6 +69,10 @@ def main() -> int:
             if old_branch:
                 run("git", "checkout", "-f", old_branch, check=False)
             reset = run("git", "reset", "--hard", old_commit, check=False)
+            # Files introduced by the failed update become untracked after reset.
+            # The pre-update dirty-tree check guarantees there were no user
+            # untracked files to preserve; ignored local data is not removed.
+            clean = run("git", "clean", "-fd", check=False)
             restore_files(backup)
             rollback_requirements = backup / "requirements.freeze"
             rollback = subprocess.run(
@@ -79,10 +83,11 @@ def main() -> int:
                 print("ATENCIÓN: el código se restauró, pero no se pudieron reinstalar todas las dependencias anteriores.")
                 print(rollback.stderr[-3000:])
                 return 3
-            if reset.returncode:
-                print("ATENCIÓN: no se pudo restablecer el commit anterior; revisa el repositorio manualmente.")
+            if reset.returncode or clean.returncode:
+                print("ATENCIÓN: no se pudo limpiar por completo el código de la actualización fallida.")
+                print("Revisa el repositorio manualmente antes de volver a iniciar SocialVault.")
                 return 4
-            print("Se ha restaurado el commit y las dependencias anteriores.")
+            print("Se ha restaurado el commit, las dependencias y el árbol de trabajo anteriores.")
             return 1
 
 
