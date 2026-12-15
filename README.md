@@ -104,7 +104,7 @@ python3 -m venv .venv
 systemctl --user status socialvault.service --no-pager -l
 ```
 
-El asistente solicita la carpeta de descargas, comprueba si se trata de un punto de montaje externo, configura Discord opcional, el acceso web, los límites de almacenamiento y la retención de copias. También ofrece habilitar `socialvault.service` automáticamente. Si lo habilitas, no ejecutes `main.py` manualmente: el servicio ya estará funcionando. Para que arranque incluso sin iniciar sesión, ejecuta una vez `sudo loginctl enable-linger "$USER"`.
+El asistente solicita la carpeta de descargas, comprueba si se trata de un punto de montaje externo, configura Discord opcional, el acceso web, los límites de almacenamiento y la retención de copias. También ofrece habilitar `socialvault.service` automáticamente. Si lo habilitas, no ejecutes `main.py` manualmente: el servicio ya estará funcionando. Para que arranque incluso sin iniciar sesión, ejecuta una vez `sudo loginctl enable-linger "$USER"`. Si eliges no activar el inicio automático, inicia la aplicación manualmente con `.venv/bin/python main.py`.
 
 ### Windows
 
@@ -112,9 +112,9 @@ El asistente solicita la carpeta de descargas, comprueba si se trata de un punto
 git clone https://github.com/albacete777/Social_Download.git
 cd Social_Download
 py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe setup.py
-.\.venv\Scripts\python.exe main.py
+.\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt
+.\\.venv\\Scripts\\python.exe setup.py
+.\\.venv\\Scripts\\python.exe main.py
 ```
 
 ### macOS
@@ -125,8 +125,11 @@ cd Social_Download
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python setup.py
+.venv/bin/python main.py --diagnostics
 .venv/bin/python main.py
 ```
+
+Si activas el inicio automático en macOS, launchd iniciará SocialVault al iniciar sesión; no ejecutes una segunda instancia manualmente.
 
 ## Comandos CLI
 
@@ -140,14 +143,10 @@ python main.py --download-history
 python main.py --backup
 ```
 
-## Desarrollo
+## Desarrollo y validación
 
-La nueva implementación se desarrolla en una rama separada para no alterar la versión estable hasta completar pruebas y revisión:
+El repositorio utiliza `main` como única rama de trabajo. GitHub Actions valida automáticamente los cambios enviados a `main` y las propuestas de cambio, en Linux x86-64 y ARM64 (Python 3.11 y 3.13 en ARM64). La validación automatizada no sustituye las pruebas físicas con Raspberry Pi, USB, cuentas de plataformas, Discord y navegadores.
 
-- Rama: `v2-foundation`
-- Pull request en borrador: https://github.com/albacete777/Social_Download/pull/1
+## Restaurar una copia de seguridad
 
-No instales esta rama en la Raspberry Pi mientras el PR siga en borrador.
-
-
-- **Restaurar una copia:** detén el servicio y ejecuta `.venv/bin/python scripts/restore_backup.py backups/socialvault-FECHA.sqlite3`. La restauración pide confirmación y conserva la base de datos anterior. Consulta [la guía de instalación](docs/INSTALLATION.md#restaurar-una-copia-de-seguridad).
+Detén el servicio y ejecuta `.venv/bin/python scripts/restore_backup.py backups/socialvault-FECHA.sqlite3`. La restauración pide confirmación y conserva la base de datos anterior. Consulta [la guía de instalación](docs/INSTALLATION.md#restaurar-una-copia-de-seguridad).
