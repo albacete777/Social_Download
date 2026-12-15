@@ -181,3 +181,20 @@ def test_downloader_stops_when_in_progress_file_reaches_storage_limit(tmp_path, 
         )
     assert list(tmp_path.glob(".socialvault-staging-*"))
     assert not list(tmp_path.glob("Title [post123]"))
+
+
+class InspectingCarouselYoutubeDL(FakeCarouselYoutubeDL):
+    last_options = None
+
+    def __init__(self, options):
+        super().__init__(options)
+        type(self).last_options = options
+
+
+def test_instagram_carousel_does_not_disable_playlist_extraction(tmp_path, monkeypatch):
+    monkeypatch.setattr(ytdlp_downloader, "YoutubeDL", InspectingCarouselYoutubeDL)
+    result = ytdlp_downloader.YtDlpDownloader({}).download(
+        "https://www.instagram.com/p/post123/", tmp_path, "post123", title="Carrusel", platform="instagram"
+    )
+    assert InspectingCarouselYoutubeDL.last_options["noplaylist"] is False
+    assert len(result["files"]) == 2
