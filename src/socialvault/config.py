@@ -71,9 +71,9 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         raise ConfigError("monitor_interval_seconds debe ser un entero >= 30.")
     if type(result["minimum_channel_check_interval_seconds"]) is not int or result["minimum_channel_check_interval_seconds"] < 30:
         raise ConfigError("minimum_channel_check_interval_seconds debe ser un entero >= 30.")
-    if result["quality"] not in {"best", "1080p", "720p", "original"}:
+    if not isinstance(result["quality"], str) or result["quality"] not in {"best", "1080p", "720p", "original"}:
         raise ConfigError("quality debe ser best, 1080p, 720p u original.")
-    if not isinstance(result["max_concurrent_downloads"], int) or result["max_concurrent_downloads"] < 1:
+    if type(result["max_concurrent_downloads"]) is not int or result["max_concurrent_downloads"] < 1:
         raise ConfigError("max_concurrent_downloads debe ser >= 1.")
     if not isinstance(result["download_dir"], str) or not result["download_dir"].strip():
         raise ConfigError("download_dir debe ser una ruta no vacía.")
@@ -117,7 +117,7 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         roles = result["discord_role_permissions"].get(permission, [])
         if not isinstance(roles, list) or any(not str(role).isdigit() for role in roles):
             raise ConfigError(f"Los roles de Discord para {permission} deben ser IDs numéricos.")
-    if result["discord_webhook_mode"] not in {"single", "separate"}:
+    if not isinstance(result["discord_webhook_mode"], str) or result["discord_webhook_mode"] not in {"single", "separate"}:
         raise ConfigError("discord_webhook_mode debe ser single o separate.")
     if not isinstance(result["download_retry_backoff_seconds"], list) or not result["download_retry_backoff_seconds"] or any(
         type(x) is not int or x < 1 for x in result["download_retry_backoff_seconds"]
@@ -126,7 +126,7 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
     if type(result["download_retry_max_attempts"]) is not int or result["download_retry_max_attempts"] < 0:
         raise ConfigError("download_retry_max_attempts debe ser un entero >= 0 (0 = ilimitado).")
     if not isinstance(result["rate_limit_backoff_seconds"], list) or not result["rate_limit_backoff_seconds"] or any(
-        not isinstance(x, int) or x < 1 for x in result["rate_limit_backoff_seconds"]
+        type(x) is not int or x < 1 for x in result["rate_limit_backoff_seconds"]
     ):
         raise ConfigError("rate_limit_backoff_seconds debe ser una lista de enteros positivos.")
     if type(result["download_pause_seconds"]) is not int or result["download_pause_seconds"] < 0:
