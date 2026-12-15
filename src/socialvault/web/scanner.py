@@ -61,7 +61,11 @@ def scan_library(root: str | Path) -> list[dict]:
                 if not type_dir.is_dir() or not _inside(type_dir, library_root):
                     continue
                 for publication_dir in sorted(type_dir.iterdir(), key=lambda p: p.name.casefold()):
-                    if not publication_dir.is_dir() or publication_dir.name.startswith("."):
+                    if (
+                        not publication_dir.is_dir()
+                        or publication_dir.name.startswith(".")
+                        or not _inside(publication_dir, library_root)
+                    ):
                         continue
                     media_files = [
                         item for item in sorted(publication_dir.iterdir(), key=lambda p: p.name.casefold())
