@@ -189,7 +189,9 @@ class YtDlpDownloader:
         opts.update({
             "format": self._format(),
             "outtmpl": str(staging / "%(title).150B [%(id)s].%(ext)s"),
-            "noplaylist": True,
+            # Instagram posts may be carousels; preserve every media entry.
+            # Other sources are always queued as individual publications.
+            "noplaylist": platform != "instagram",
             "continuedl": True,
             "overwrites": False,
             "retries": int(self.settings.get("max_retries", 3)),
