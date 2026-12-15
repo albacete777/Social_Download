@@ -64,6 +64,6 @@ def test_scanner_never_reads_sidecar_symlink_outside_library(tmp_path):
 
     items = scan_library(library)
     assert len(items) == 1
-    assert items[0]["title"] == "Fallback title [post123]"
+    assert items[0]["title"] == "Fallback title"
     assert items[0]["description"] == ""
     assert items[0]["id"] == "post123"
