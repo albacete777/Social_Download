@@ -29,12 +29,27 @@ def detect_platform(url: str) -> str:
 def validate_channel_url(url: str) -> tuple[str, str]:
     platform = detect_platform(url)
     parsed = urlparse(url.strip())
-    if platform == "youtube" and not any(x in parsed.path for x in ("/@", "/channel/", "/c/", "/user/", "/")):
-        raise ValueError("No parece una URL de canal de YouTube.")
-    if platform == "instagram" and parsed.path.strip("/") in {"", "accounts", "explore"}:
-        raise ValueError("Se necesita una URL de perfil de Instagram.")
-    if platform == "tiktok" and not parsed.path.strip("/").startswith("@"):
-        raise ValueError("Se necesita una URL de perfil de TikTok.")
+    parts = [part for part in parsed.path.split("/") if part]
+
+    if platform == "youtube":
+        valid_handle = bool(parts and parts[0].startswith("@") and len(parts[0]) > 1)
+        valid_legacy = bool(
+            len(parts) >= 2
+            and parts[0] in {"channel", "c", "user"}
+            and parts[1]
+        )
+        if not (valid_handle or valid_legacy):
+            raise ValueError("Se necesita una URL de canal de YouTube (/@usuario, /channel/ID, /c/nombre o /user/nombre).")
+
+    if platform == "instagram":
+        reserved = {"accounts", "explore", "p", "reel", "reels", "stories", "direct"}
+        if len(parts) != 1 or parts[0].lower() in reserved:
+            raise ValueError("Se necesita una URL de perfil de Instagram, no una publicación o sección.")
+
+    if platform == "tiktok":
+        if len(parts) != 1 or not parts[0].startswith("@") or len(parts[0]) < 2:
+            raise ValueError("Se necesita una URL de perfil de TikTok, no un vídeo individual.")
+
     return platform, url.strip()
 
 
