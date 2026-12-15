@@ -124,3 +124,37 @@ def test_interrupted_download_keeps_private_staging_for_retry(tmp_path, monkeypa
     )
     assert Path(result["path"]).is_file()
     assert not list(tmp_path.glob(".socialvault-staging-*"))
+
+
+class InspectingYoutubeDL(FakeYoutubeDL):
+    last_options = None
+
+    def __init__(self, options):
+        super().__init__(options)
+        type(self).last_options = options
+
+
+def test_custom_ytdlp_options_cannot_override_private_staging_or_resume_safety(tmp_path, monkeypatch):
+    monkeypatch.setattr(ytdlp_downloader, "YoutubeDL", InspectingYoutubeDL)
+    settings = {
+        "ytdlp_options": {
+            "outtmpl": str(tmp_path / "outside" / "%(title)s.%(ext)s"),
+            "noplaylist": False,
+            "continuedl": False,
+            "overwrites": True,
+            "progress_hooks": [],
+            "format": "worst",
+        }
+    }
+    result = ytdlp_downloader.YtDlpDownloader(settings).download(
+        "https://example.test/video", tmp_path, "post123", title="Title", platform="youtube"
+    )
+    options = InspectingYoutubeDL.last_options
+    assert ".socialvault-staging-" in options["outtmpl"]
+    assert options["noplaylist"] is True
+    assert options["continuedl"] is True
+    assert options["overwrites"] is False
+    assert len(options["progress_hooks"]) == 1
+    assert options["format"] != "worst"
+    assert Path(result["path"]).is_file()
+    assert not (tmp_path / "outside").exists()
