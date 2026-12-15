@@ -22,6 +22,11 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe setup.py
 .\.venv\Scripts\python.exe main.py --diagnostics
+~~~
+
+El instalador ofrece configurar el inicio automático de Windows. Si lo activas, SocialVault se inicia minimizado al iniciar sesión y no debes ejecutar una segunda instancia manual. Si no lo activas, inicia la aplicación con:
+
+~~~powershell
 .\.venv\Scripts\python.exe main.py
 ~~~
 
@@ -37,8 +42,15 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python setup.py
 .venv/bin/python main.py --diagnostics
-systemctl --user status socialvault.service --no-pager -l
 ~~~
+
+El instalador puede configurar un agente `launchd` para iniciar SocialVault al iniciar sesión. Si lo activas, consulta su estado con:
+
+~~~bash
+launchctl print gui/$(id -u)/com.socialvault.autostart
+~~~
+
+No ejecutes otra instancia manual si el agente está activo. Si no activas el inicio automático, inicia SocialVault con `.venv/bin/python main.py`.
 
 ## Linux / Raspberry Pi
 
@@ -54,7 +66,6 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python setup.py
 .venv/bin/python main.py --diagnostics
-.venv/bin/python main.py
 ~~~
 
 El asistente solicita:
@@ -67,6 +78,24 @@ El asistente solicita:
 - Pausas, reintentos y opciones del extractor.
 
 Cuando la carpeta está bajo /media, /mnt o /run/media en Linux, SocialVault guarda el punto de montaje real. Si el disco está desconectado durante la instalación, solicita la ruta esperada y no crea carpetas en la tarjeta SD. La cola se bloquea si el disco no está montado o la biblioteca no está dentro de él. Así evita escribir accidentalmente en la tarjeta SD.
+
+El instalador pregunta si quieres habilitar `socialvault.service`. Si respondes **Sí**, el servicio se inicia automáticamente y puedes comprobarlo con:
+
+~~~bash
+systemctl --user status socialvault.service --no-pager -l
+~~~
+
+En ese caso, no ejecutes `main.py` manualmente: el servicio ya está en marcha. Para iniciar con el encendido aunque no haya sesión abierta, ejecuta una vez:
+
+~~~bash
+sudo loginctl enable-linger "$USER"
+~~~
+
+Si respondes **No**, inicia SocialVault manualmente con:
+
+~~~bash
+.venv/bin/python main.py
+~~~
 
 ## Biblioteca web
 
@@ -86,21 +115,21 @@ Comandos: /control, /sistema, /estado, /cola, /errores, /actividad y /salud.
 
 ## Inicio automático
 
-Al terminar la configuración, el instalador pregunta si quieres habilitar el inicio automático. En Raspberry Pi se recomienda responder **Sí**: crea y habilita `socialvault.service` con el mismo Python del entorno virtual, y arranca SocialVault. Si prefieres configurarlo después, ejecuta:
+El script `scripts/autostart.py` permite configurar o quitar el inicio automático del usuario:
 
-- Windows: .\.venv\Scripts\python.exe scripts/autostart.py
-- macOS/Linux: .venv/bin/python scripts/autostart.py
+- Windows: `.venv\\Scripts\\python.exe scripts/autostart.py`
+- macOS/Linux: `.venv/bin/python scripts/autostart.py`
 
-El script configura el inicio automático del usuario y habilita el servicio. Si el instalador ya lo ha habilitado, no ejecutes `main.py` manualmente: el servicio ya está en marcha. En Raspberry Pi, para iniciar con el encendido aunque no haya sesión abierta:
-
-~~~bash
-sudo loginctl enable-linger "$USER"
-~~~
-
-Para quitar el inicio automático:
+Para quitarlo:
 
 ~~~bash
 .venv/bin/python scripts/autostart.py --remove
+~~~
+
+En Raspberry Pi, para iniciar con el encendido aunque no haya sesión abierta:
+
+~~~bash
+sudo loginctl enable-linger "$USER"
 ~~~
 
 ## Comandos CLI
@@ -116,9 +145,8 @@ python main.py --backup
 
 ## Actualizar yt-dlp
 
-- Windows: .\.venv\Scripts\python.exe -m pip install --upgrade yt-dlp
-- macOS/Linux: .venv/bin/python -m pip install --upgrade yt-dlp
-
+- Windows: `.venv\\Scripts\\python.exe -m pip install --upgrade yt-dlp`
+- macOS/Linux: `.venv/bin/python -m pip install --upgrade yt-dlp`
 
 ## Restaurar una copia de seguridad
 
