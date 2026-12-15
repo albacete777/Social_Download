@@ -18,7 +18,7 @@ Si eliges una ruta bajo `/media`, `/mnt` o `/run/media` en Linux, el instalador 
 
 - `storage_limit_gb`: máximo de datos que SocialVault puede guardar dentro de la biblioteca; `null` significa sin límite.
 - `storage_warning_percent`: porcentaje a partir del que se envía un aviso.
-- `minimum_free_space_gb`: espacio libre mínimo que debe quedar en el disco.
+- `minimum_free_space_gb`: espacio libre mínimo que debe quedar en el disco. SocialVault cuenta también los archivos temporales y comprueba el límite durante la descarga, no solo al iniciarla.
 
 ## Biblioteca web
 
