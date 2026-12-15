@@ -67,3 +67,19 @@ def test_scanner_never_reads_sidecar_symlink_outside_library(tmp_path):
     assert items[0]["title"] == "Fallback title"
     assert items[0]["description"] == ""
     assert items[0]["id"] == "post123"
+
+
+def test_scanner_skips_publication_directory_symlink_outside_library(tmp_path):
+    library = tmp_path / "library"
+    library.mkdir()
+    outside = tmp_path / "outside" / "Creator" / "youtube" / "videos" / "Secret [id]"
+    outside.mkdir(parents=True)
+    (outside / "Secret [id].mp4").write_bytes(b"private")
+    link_parent = library / "Creator" / "youtube" / "videos"
+    link_parent.mkdir(parents=True)
+    try:
+        (link_parent / "Secret [id]").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        import pytest
+        pytest.skip("El sistema de archivos no permite crear enlaces simbólicos")
+    assert scan_library(library) == []
