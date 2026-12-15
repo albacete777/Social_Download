@@ -11,16 +11,16 @@ def test_updater_refuses_untracked_local_files(tmp_path, monkeypatch):
     monkeypatch.setattr(updater, "ROOT", tmp_path)
     calls = []
 
-    def fake_run(args, cwd, check=True, text=True, capture_output=True):
-        args = list(args)
-        calls.append(tuple(args))
-        if args[:3] == ["git", "branch", "--show-current"]:
-            return subprocess.CompletedProcess(args, 0, stdout="main\n", stderr="")
-        if args[:3] == ["git", "rev-parse", "HEAD"]:
-            return subprocess.CompletedProcess(args, 0, stdout="abc123\n", stderr="")
-        if args[:2] == ["git", "status"]:
-            return subprocess.CompletedProcess(args, 0, stdout="?? private-not-ignored.txt\n", stderr="")
-        raise AssertionError(f"El actualizador no debería ejecutar: {args}")
+    def fake_run(*args, cwd, check=True, text=True, capture_output=True):
+        command = list(args)
+        calls.append(tuple(command))
+        if command[:3] == ["git", "branch", "--show-current"]:
+            return subprocess.CompletedProcess(command, 0, stdout="main\\n", stderr="")
+        if command[:3] == ["git", "rev-parse", "HEAD"]:
+            return subprocess.CompletedProcess(command, 0, stdout="abc123\\n", stderr="")
+        if command[:2] == ["git", "status"]:
+            return subprocess.CompletedProcess(command, 0, stdout="?? private-not-ignored.txt\\n", stderr="")
+        raise AssertionError(f"El actualizador no debería ejecutar: {command}")
 
     monkeypatch.setattr(updater, "run", fake_run)
     assert updater.main() == 2
