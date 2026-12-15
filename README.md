@@ -112,9 +112,9 @@ El asistente solicita la carpeta de descargas, comprueba si se trata de un punto
 git clone https://github.com/albacete777/Social_Download.git
 cd Social_Download
 py -m venv .venv
-.\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt
-.\\.venv\\Scripts\\python.exe setup.py
-.\\.venv\\Scripts\\python.exe main.py
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe setup.py
+.\.venv\Scripts\python.exe main.py
 ```
 
 ### macOS
