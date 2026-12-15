@@ -51,7 +51,7 @@ Reglas:
 - SHA-256 y comprobación de archivos finales.
 - Reintentos progresivos para fallos recuperables.
 - Pausa segura ante límites explícitos como HTTP 429; no rota IP ni fuerza reintentos.
-- Comprobación del disco externo, espacio libre y límite de almacenamiento antes de iniciar una descarga.
+- Comprobación del disco externo, espacio libre y límite de almacenamiento antes y durante cada descarga; los fragmentos temporales también cuentan para el límite.
 - Si el disco externo configurado no está montado o la ruta de biblioteca no está dentro de ese montaje, la cola se pausa para evitar escribir accidentalmente en la tarjeta SD.
 
 ## Biblioteca web
