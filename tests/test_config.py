@@ -54,6 +54,8 @@ def test_download_retry_backoff_must_be_positive_integers(tmp_path):
         ('{"download_pause_max_seconds": "slow"}', "download_pause_max_seconds"),
         ('{"storage_limit_gb": NaN}', "storage_limit_gb"),
         ('{"ytdlp_update_hour": 2}', "ytdlp_update_hour"),
+        ('{"quality": []}', "quality"),
+        ('{"discord_webhook_mode": []}', "discord_webhook_mode"),
     ],
 )
 def test_invalid_runtime_settings_are_rejected_before_service_start(tmp_path, payload, message):
