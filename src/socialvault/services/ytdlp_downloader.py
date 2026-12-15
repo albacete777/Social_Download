@@ -6,7 +6,7 @@ from yt_dlp import YoutubeDL
 
 from ..utils.validators import safe_filename, normalize_title
 from ..utils.helpers import sha256_file
-from .storage_guard import storage_mount_error
+from .storage_guard import StorageGuard, storage_mount_error
 
 
 class DownloadRateLimitError(RuntimeError):
@@ -33,6 +33,7 @@ class YtDlpDownloader:
     def __init__(self, settings: dict, progress_callback=None):
         self.settings = settings
         self.progress_callback = progress_callback
+        self.storage_guard = StorageGuard(settings)
         self.logger = logging.getLogger("socialvault.download")
 
     def _format(self):
@@ -171,6 +172,9 @@ class YtDlpDownloader:
 
         def hook(data):
             assert_storage_available()
+            storage = self.storage_guard.check(base_destination)
+            if not storage.allowed:
+                raise RuntimeError(storage.reason or "Se ha alcanzado un límite de almacenamiento.")
             if self.progress_callback:
                 self.progress_callback(data)
 
