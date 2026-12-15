@@ -45,14 +45,27 @@ def test_storage_guard_requires_external_mount_when_configured(tmp_path):
     assert "no está montado" in result.reason
 
 
-def test_storage_guard_ignores_temporary_staging_directories(tmp_path):
+def test_storage_guard_counts_temporary_staging_directories(tmp_path):
     root = tmp_path / "library"
     root.mkdir()
     (root / ".socialvault-staging").mkdir()
     (root / ".socialvault-staging" / "temporary.mp4").write_bytes(b"x" * 100)
     guard = StorageGuard({"minimum_free_space_gb": 0})
     result = guard.check(root, force=True)
-    assert result.used_bytes == 0
+    assert result.used_bytes == 100
+
+def test_storage_limit_includes_partial_downloads_in_staging(tmp_path):
+    root = tmp_path / "library"
+    staging = root / ".socialvault-staging-post"
+    staging.mkdir(parents=True)
+    (staging / "video.mp4.part").write_bytes(b"x" * 100)
+    guard = StorageGuard({
+        "storage_limit_gb": 100 / (1024 ** 3),
+        "minimum_free_space_gb": 0,
+    })
+    result = guard.check(root, force=True)
+    assert result.allowed is False
+    assert result.used_bytes == 100
 
 
 def test_storage_guard_blocks_library_path_outside_mounted_disk(tmp_path, monkeypatch):
