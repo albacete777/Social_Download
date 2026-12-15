@@ -42,3 +42,28 @@ def test_scanner_ignores_unknown_folders_and_empty_publications(tmp_path):
     (tmp_path / "Creator" / "youtube" / "live").mkdir(parents=True)
     (tmp_path / "Creator" / "instagram" / "reels" / "empty [x]").mkdir(parents=True)
     assert scan_library(tmp_path) == []
+
+
+def test_scanner_never_reads_sidecar_symlink_outside_library(tmp_path):
+    library = tmp_path / "library"
+    publication = library / "Creator" / "youtube" / "videos" / "Fallback title [post123]"
+    publication.mkdir(parents=True)
+    media = publication / "video.mp4"
+    media.write_bytes(b"video")
+    outside = tmp_path / "outside.json"
+    outside.write_text(json.dumps({
+        "title": "PRIVATE OUTSIDE DATA",
+        "description": "must not be exposed",
+        "id": "secret-id",
+    }), encoding="utf-8")
+    try:
+        media.with_suffix(".json").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+        pytest.skip("El sistema de archivos no permite crear enlaces simbólicos")
+
+    items = scan_library(library)
+    assert len(items) == 1
+    assert items[0]["title"] == "Fallback title [post123]"
+    assert items[0]["description"] == ""
+    assert items[0]["id"] == "post123"
