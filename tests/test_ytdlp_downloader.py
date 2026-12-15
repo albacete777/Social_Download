@@ -198,3 +198,25 @@ def test_instagram_carousel_does_not_disable_playlist_extraction(tmp_path, monke
     )
     assert InspectingCarouselYoutubeDL.last_options["noplaylist"] is False
     assert len(result["files"]) == 2
+
+
+class IncompleteCarouselYoutubeDL(FakeCarouselYoutubeDL):
+    def extract_info(self, url, download):
+        template = self.options["outtmpl"]
+        first = Path(template.replace("%(title).150B", "Carrusel").replace("[%(id)s]", "[child-media-a]").replace("%(ext)s", "jpg"))
+        first.write_bytes(b"image one")
+        self.output = first
+        return {"id": "post123", "title": "Carrusel", "_type": "playlist", "entries": [{}, {}]}
+
+
+def test_incomplete_instagram_carousel_is_not_published_as_complete(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(ytdlp_downloader, "YoutubeDL", IncompleteCarouselYoutubeDL)
+    with pytest.raises(RuntimeError, match="Publicación multimedia incompleta"):
+        ytdlp_downloader.YtDlpDownloader({}).download(
+            "https://www.instagram.com/p/post123/", tmp_path, "post123", title="Carrusel", platform="instagram"
+        )
+
+    assert not list(tmp_path.glob("Carrusel [post123]"))
+    assert len(list(tmp_path.glob(".socialvault-staging-*"))) == 1
