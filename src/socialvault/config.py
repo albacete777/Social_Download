@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -66,8 +67,10 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ConfigError("settings.json debe contener un objeto JSON.")
     result = DEFAULTS | data
-    if not isinstance(result["monitor_interval_seconds"], int) or result["monitor_interval_seconds"] < 30:
+    if type(result["monitor_interval_seconds"]) is not int or result["monitor_interval_seconds"] < 30:
         raise ConfigError("monitor_interval_seconds debe ser un entero >= 30.")
+    if type(result["minimum_channel_check_interval_seconds"]) is not int or result["minimum_channel_check_interval_seconds"] < 30:
+        raise ConfigError("minimum_channel_check_interval_seconds debe ser un entero >= 30.")
     if result["quality"] not in {"best", "1080p", "720p", "original"}:
         raise ConfigError("quality debe ser best, 1080p, 720p u original.")
     if not isinstance(result["max_concurrent_downloads"], int) or result["max_concurrent_downloads"] < 1:
@@ -78,10 +81,18 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         raise ConfigError("require_download_mount debe ser booleano.")
     if result["download_mountpoint"] is not None and not isinstance(result["download_mountpoint"], str):
         raise ConfigError("download_mountpoint debe ser una ruta o null.")
-    if not isinstance(result["minimum_free_space_gb"], (int, float)) or result["minimum_free_space_gb"] < 0:
-        raise ConfigError("minimum_free_space_gb debe ser un número >= 0.")
-    if result["storage_limit_gb"] is not None and float(result["storage_limit_gb"]) <= 0:
-        raise ConfigError("storage_limit_gb debe ser positivo o null.")
+    if (
+        type(result["minimum_free_space_gb"]) not in {int, float}
+        or not math.isfinite(result["minimum_free_space_gb"])
+        or result["minimum_free_space_gb"] < 0
+    ):
+        raise ConfigError("minimum_free_space_gb debe ser un número finito >= 0.")
+    if result["storage_limit_gb"] is not None and (
+        type(result["storage_limit_gb"]) not in {int, float}
+        or not math.isfinite(result["storage_limit_gb"])
+        or result["storage_limit_gb"] <= 0
+    ):
+        raise ConfigError("storage_limit_gb debe ser un número finito positivo o null.")
     if type(result["storage_warning_percent"]) is not int or not 1 <= result["storage_warning_percent"] <= 100:
         raise ConfigError("storage_warning_percent debe estar entre 1 y 100.")
     if type(result["backup_interval_hours"]) is not int or result["backup_interval_hours"] < 1:
@@ -118,6 +129,22 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         not isinstance(x, int) or x < 1 for x in result["rate_limit_backoff_seconds"]
     ):
         raise ConfigError("rate_limit_backoff_seconds debe ser una lista de enteros positivos.")
-    if result["download_pause_min_seconds"] < 0 or result["download_pause_max_seconds"] < result["download_pause_min_seconds"]:
-        raise ConfigError("El intervalo de pausa de descargas no es válido.")
+    if type(result["download_pause_seconds"]) is not int or result["download_pause_seconds"] < 0:
+        raise ConfigError("download_pause_seconds debe ser un entero >= 0.")
+    if (
+        type(result["download_pause_min_seconds"]) is not int
+        or type(result["download_pause_max_seconds"]) is not int
+        or result["download_pause_min_seconds"] < 0
+        or result["download_pause_max_seconds"] < result["download_pause_min_seconds"]
+    ):
+        raise ConfigError("El intervalo de pausa de descargas debe contener enteros y ser válido.")
+    if type(result["max_retries"]) is not int or result["max_retries"] < 0:
+        raise ConfigError("max_retries debe ser un entero >= 0.")
+    if type(result["ytdlp_update_hour"]) is not int or result["ytdlp_update_hour"] not in {3, 4}:
+        raise ConfigError("ytdlp_update_hour debe ser 3 o 4.")
+    if type(result["ytdlp_update_check_interval_seconds"]) is not int or result["ytdlp_update_check_interval_seconds"] < 3600:
+        raise ConfigError("ytdlp_update_check_interval_seconds debe ser >= 3600.")
+    for key in ("discord_enabled", "discord_control_bot_enabled", "discord_update_bot_enabled", "ytdlp_auto_update_check"):
+        if not isinstance(result[key], bool):
+            raise ConfigError(f"{key} debe ser booleano.")
     return result
