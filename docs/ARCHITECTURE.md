@@ -34,7 +34,7 @@ El HTML portátil puede abrirse como archivo local y leer una carpeta selecciona
 
 ## Copias y almacenamiento
 
-Los backups programados incluyen SQLite y un ZIP de la configuración no secreta. .env, cookies y tokens nunca se incluyen. La protección de almacenamiento comprueba que la biblioteca esté dentro del punto de montaje externo, el espacio libre y el límite de biblioteca antes de iniciar una nueva descarga. Durante la descarga vuelve a comprobar el montaje.
+Los backups programados incluyen SQLite y un ZIP de la configuración no secreta. .env, cookies y tokens nunca se incluyen. La protección de almacenamiento comprueba que la biblioteca esté dentro del punto de montaje externo, el espacio libre y el límite de biblioteca antes de iniciar una nueva descarga. Durante la descarga vuelve a comprobar el montaje y vigila el espacio ocupado, incluidos los fragmentos temporales, para detener el proceso si se alcanza un límite.
 
 
 ## Restauración de copias
