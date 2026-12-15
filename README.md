@@ -1,142 +1,153 @@
 # SocialVault
 
-Herramienta Python para descubrir publicaciones y organizar descargas de creadores de YouTube, Instagram y TikTok. Utiliza yt-dlp para extracción y descarga cuando el extractor de la plataforma lo permite.
+Motor de descargas y biblioteca multimedia para creadores de YouTube, Instagram y TikTok. SocialVault utiliza `yt-dlp` para descubrir y descargar publicaciones cuando los extractores y los permisos de la plataforma lo permiten.
 
-> La cobertura del historial depende de los extractores, del acceso público y de las restricciones de cada plataforma. No se garantiza el acceso a perfiles privados ni a todo el contenido histórico.
+> No se eluden controles de acceso, límites de la plataforma ni restricciones de perfiles privados. La cobertura del historial depende de lo que exponga cada extractor.
 
-## Descubrimiento y descargas
-- YouTube se consulta desde la URL raíz del canal. yt-dlp utiliza la lista general de subidas (uploads playlist), que incluye vídeos normales y Shorts; no se depende únicamente de las pestañas /videos y /shorts, que pueden omitir parte del historial.
-- El descubrimiento recorre las entradas y playlists anidadas que devuelva yt-dlp y deduplica las publicaciones por URL/ID.
-- SocialVault registra el número de elementos anunciado por yt-dlp (playlist_count), el número realmente recibido y advierte si el extractor devuelve menos elementos de los anunciados.
-- Para evitar truncamientos conocidos de la paginación de YouTube, se requiere yt-dlp 2026.07.04 o posterior.
-- Las publicaciones se deduplican por plataforma, canal e identificador y se añaden a una cola persistente.
-- La cola procesa las descargas pendientes una a una y conserva los errores/reintentos. Si una descarga falla por un error normal, envía una advertencia a Discord indicando el motivo y el tiempo hasta el siguiente intento. Por defecto reintenta a los 5 y 15 minutos; desde el tercer fallo espera 30 minutos y aumenta la espera en tramos de 15 minutos hasta un máximo de 2 horas. Después sigue reintentando cada 2 horas. Los reintentos son ilimitados por defecto; se pueden limitar con download_retry_max_attempts.
-- Instagram usa el extractor de yt-dlp para publicaciones de vídeo e imagen del perfil, incluidos Reels y publicaciones normales cuando están disponibles y son compatibles con la versión instalada. SocialVault elimina parámetros de seguimiento de la URL del perfil antes de consultar el extractor. El soporte para carruseles depende de lo que exponga el extractor.
-- Instagram puede bloquear la extracción de perfiles públicos incluso con yt-dlp actualizado. Si el extractor devuelve cero publicaciones, SocialVault registra los avisos y errores del extractor; no se considera una consulta correcta por el mero hecho de no lanzar una excepción.
-- Se puede configurar una sesión propia de Instagram mediante `instagram_cookies_file` en `config/settings.json`. La misma cookie se utiliza para descubrir publicaciones y descargarlas. Las cookies son credenciales de sesión: guárdalas fuera del repositorio, no las compartas ni las subas a Git. Una cookie no garantiza que Instagram permita la extracción y puede dejar de ser válida.
-- Para cada publicación de Instagram descargada se guardan `descripcion.txt` y `pagina.html` junto al archivo multimedia. El HTML es una ficha local generada con los metadatos disponibles y un enlace a la publicación original; no es una copia literal del HTML privado servido por Instagram.
-- Instagram y TikTok pueden requerir autenticación legítima para determinados perfiles o publicaciones. No se eluden controles de acceso.
-- Si un extractor solo devuelve una parte del historial, revisa el log de SocialVault y la compatibilidad del extractor; el programa no puede descargar elementos que la plataforma no expone.
+## Estructura de biblioteca v2
 
-## Límites de la plataforma
-Si yt-dlp recibe una respuesta explícita de límite (por ejemplo HTTP 429 o throttling), SocialVault pausa la tarea afectada y envía un aviso por Discord si está configurado. No rota IP, no usa Tor para evitar bloqueos ni reintenta repetidamente contra el límite. Los HTTP 403 genéricos no se clasifican automáticamente como rate limit porque también pueden indicar otros problemas de acceso.
+Cada creador tiene una carpeta independiente. La plataforma y el tipo de contenido se separan de forma explícita:
 
-## Características
-- SQLite + SQLAlchemy, cola persistente y deduplicación.
-- Adaptadores por plataforma basados en yt-dlp.
-- Cada publicación se guarda en una carpeta propia con el título y el ID; dentro quedan sus archivos multimedia y metadatos.
-- Descargas con el título real de cada publicación en el nombre del archivo (y su ID para evitar duplicados), manteniendo la extensión original.
-- Al iniciar, repara y normaliza los nombres de todas las descargas registradas, incluyendo títulos con entidades HTML mal interpretadas por versiones anteriores; actualiza carpetas, archivos multimedia, sidecars, metadatos JSON y rutas SQLite.
-- Descargas con hash SHA-256, metadatos JSON e historial TXT por creador.
-- Logs rotativos, backups SQLite, CLI Rich y configuración JSON.
-- El instalador solicita la carpeta de vídeos y puede configurar Discord.
-- Inicio automático opcional en Windows, macOS y Linux.
-
-## Requisitos
-- Python 3.11 o superior.
-- Git.
-- FFmpeg recomendado para combinar audio y vídeo.
-
-## Instalación rápida
-
-### Windows 10/11 (PowerShell)
-1. Instala Python 3.11+, Git y FFmpeg:
-   ```powershell
-   winget install Python.Python.3.12
-   winget install Git.Git
-   winget install Gyan.FFmpeg
-   ```
-2. Clona e instala:
-   ```powershell
-   git clone https://github.com/albacete777/Social_Download.git
-   cd Social_Download
-   py setup.py
-   ```
-3. Inicia:
-   ```powershell
-   .\.venv\Scripts\python.exe main.py
-   ```
-
-### macOS
-```bash
-xcode-select --install
-brew install python@3.12 git ffmpeg
-git clone https://github.com/albacete777/Social_Download.git
-cd Social_Download
-python3 setup.py
-.venv/bin/python main.py
+```text
+<download_dir>/
+├── Creador/
+│   ├── youtube/
+│   │   ├── videos/
+│   │   └── shorts/
+│   ├── instagram/
+│   │   ├── reels/
+│   │   └── publicaciones/
+│   └── tiktok/
+│       └── videos/
+└── Otro creador/...
 ```
 
-### Linux (Debian / Ubuntu)
+Cada publicación se guarda en una carpeta propia con el título real y el ID estable:
+
+```text
+youtube/videos/
+└── Título de la publicación [ID]/
+    ├── Título de la publicación [ID].mp4
+    ├── Título de la publicación [ID].json
+    └── miniatura.jpg
+```
+
+Reglas:
+- Los nombres se basan en el título proporcionado por el extractor al descargar.
+- Se preservan Unicode y acentos; solo se sustituyen caracteres no válidos para los sistemas de archivos.
+- Se aplican límites de longitud en bytes UTF-8 y se protegen nombres reservados de Windows.
+- El ID distingue publicaciones con títulos iguales.
+- Las descargas se escriben primero en un staging privado y persistente por publicación. Si se interrumpe el proceso, yt-dlp puede reanudar los fragmentos en el siguiente intento. Solo se publica la carpeta final cuando todos los medios se validan; el staging se limpia al completar o al agotar los reintentos.
+- Los archivos existentes nunca se sobrescriben con contenido diferente.
+- Los carruseles de Instagram conservan los elementos multimedia detectados por yt-dlp.
+- No se ejecutan migraciones automáticas de la biblioteca al iniciar.
+
+## Motor de descargas
+
+- SQLite y SQLAlchemy con cola persistente.
+- Deduplicación por plataforma, creador e ID de publicación.
+- Clasificación explícita de YouTube Shorts, Instagram Reels/publicaciones y vídeos de TikTok.
+- Metadatos JSON por archivo, ficha local de Instagram y miniaturas.
+- SHA-256 y comprobación de archivos finales.
+- Reintentos progresivos para fallos recuperables.
+- Pausa segura ante límites explícitos como HTTP 429; no rota IP ni fuerza reintentos.
+- Comprobación del disco externo, espacio libre y límite de almacenamiento antes y durante cada descarga; los fragmentos temporales también cuentan para el límite.
+- Si el disco externo configurado no está montado o la ruta de biblioteca no está dentro de ese montaje, la cola se pausa para evitar escribir accidentalmente en la tarjeta SD.
+
+## Biblioteca web
+
+La biblioteca tiene dos modos:
+
+1. **HTML portátil:** abre `SocialVault-Library.html` en un navegador y pulsa **Elegir carpeta**. Selecciona la raíz de la biblioteca (o una carpeta de creador). El navegador lee los archivos seleccionados localmente; no hace falta subirlos a un servidor ni copiar los vídeos.
+2. **Biblioteca de la Raspberry Pi:** SocialVault sirve la misma interfaz en `http://127.0.0.1:8765` y escanea automáticamente `download_dir`. La reproducción admite peticiones HTTP por rangos para poder avanzar por los vídeos. La biblioteca combina archivos descargados con estados de cola de SQLite, permite buscar globalmente, filtrar por fecha/estado, guardar favoritos y navegar por un feed vertical de TikTok con autoplay opcional.
+
+El HTML portátil funciona con las carpetas que selecciones en el dispositivo donde lo abras. Para ver desde otro lugar los archivos conectados físicamente a la Raspberry Pi, utiliza el servidor mediante una VPN privada o un proxy HTTPS con autenticación. Si configuras `web_host=0.0.0.0`, el instalador exige un token en `.env`; no expongas el puerto directamente a Internet.
+
+## Bot de Discord (opcional)
+
+Durante la instalación puedes activar un bot con comandos slash y botones:
+
+- `/control`: encender, pausar o detener la cola.
+- `/sistema`: parar diez minutos, reiniciar o actualizar SocialVault desde GitHub.
+- `/estado`: tabla de tareas pendientes, descargadas, fallidas y en reintento.
+- `/cola`: próximas publicaciones.
+- `/errores`: últimos errores y motivos.
+- `/actividad`: historial global de detecciones, descargas, errores, controles de Discord y operaciones del sistema.
+- `/salud`: diagnóstico del montaje USB, almacenamiento, conectividad, proceso principal, base de datos, FFmpeg, yt-dlp y servicios.
+
+Las acciones del sistema se confirman y quedan pendientes hasta que termine la descarga activa. Los permisos se asignan por ID de usuario y por rol, separando control de cola, control del sistema y consultas. Los tokens se guardan en `.env`, nunca en Git.
+
+## Seguridad y mantenimiento
+
+- El actualizador de GitHub guarda la configuración local, comprueba los cambios, instala dependencias, ejecuta las pruebas y restaura el commit anterior si algo falla.
+- Copias programadas de SQLite y de la configuración no secreta (`settings.json` y `channels.txt`). El archivo `.env`, cookies y tokens no se incluyen en las copias.
+- Retención configurable de copias de seguridad.
+- Diagnóstico por CLI: `python main.py --diagnostics`.
+- El HTML y la API web no permiten borrar los archivos originales. La biblioteca web solo lee archivos; los estados de cola proceden de SQLite.
+
+## Instalación
+
+Se necesita Python 3.11+, Git y FFmpeg recomendado.
+
+### Raspberry Pi / Debian / Ubuntu (Raspberry Pi OS de 64 bits recomendado)
+
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip git ffmpeg
+sudo apt install -y python3 python3-venv python3-dev python3-pip build-essential git ffmpeg libjpeg-dev zlib1g-dev libfreetype6-dev
 git clone https://github.com/albacete777/Social_Download.git
 cd Social_Download
-python3 setup.py
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python setup.py
+.venv/bin/python main.py --diagnostics
+systemctl --user status socialvault.service --no-pager -l
+```
+
+El asistente solicita la carpeta de descargas, comprueba si se trata de un punto de montaje externo, configura Discord opcional, el acceso web, los límites de almacenamiento y la retención de copias. También ofrece habilitar `socialvault.service` automáticamente. Si lo habilitas, no ejecutes `main.py` manualmente: el servicio ya estará funcionando. Para que arranque incluso sin iniciar sesión, ejecuta una vez `sudo loginctl enable-linger "$USER"`.
+
+### Windows
+
+```powershell
+git clone https://github.com/albacete777/Social_Download.git
+cd Social_Download
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe setup.py
+.\.venv\Scripts\python.exe main.py
+```
+
+### macOS
+
+```bash
+git clone https://github.com/albacete777/Social_Download.git
+cd Social_Download
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python setup.py
 .venv/bin/python main.py
 ```
 
-## Añadir creadores
-Ejecuta `.venv/bin/python main.py --add-channel` (Windows: `.venv\\Scripts\\python.exe main.py --add-channel`). Introduce el nombre del creador y la URL del perfil/canal. Repite el proceso para vincular sus perfiles en otras plataformas.
+## Comandos CLI
 
-## Configuración de Discord
-Durante `setup.py`, responde que sí a la configuración de Discord e introduce el webhook. El instalador lo guarda en `.env` y activa `discord_enabled=true` en `config/settings.json`. Si ya está instalado, comprueba ambos valores y reinicia SocialVault. Cada descarga completada genera una notificación; los límites explícitos también generan un aviso y dejan la tarea pausada.
-
-No publiques el webhook ni el archivo `.env`.
-
-## Uso
 ```bash
 python main.py --status
+python main.py --diagnostics
 python main.py --check-now
 python main.py --add-channel
 python main.py --list-creators
 python main.py --download-history
 python main.py --backup
-python main.py --statistics
 ```
 
-## Actualizar yt-dlp
-Windows:
-```powershell
-.\.venv\Scripts\python.exe -m pip install --upgrade yt-dlp
-```
-macOS/Linux:
-```bash
-.venv/bin/python -m pip install --upgrade yt-dlp
-```
+## Desarrollo
 
-## Limitaciones y uso responsable
-Instagram y TikTok pueden limitar la extracción de perfiles, feeds, metadatos o contenido; YouTube también cambia sus extractores. Utiliza únicamente contenido al que tengas derecho de acceso y descarga, respetando los términos y la legislación aplicables.
+La nueva implementación se desarrolla en una rama separada para no alterar la versión estable hasta completar pruebas y revisión:
 
-## Cookies de YouTube (opcional)
+- Rama: `v2-foundation`
+- Pull request en borrador: https://github.com/albacete777/Social_Download/pull/1
 
-Las cookies permiten que yt-dlp utilice una sesión de YouTube a la que ya tienes acceso. No son necesarias para contenido público y **no eliminan los límites de la plataforma**.
+No instales esta rama en la Raspberry Pi mientras el PR siga en borrador.
 
-1. Inicia sesión en YouTube en tu navegador habitual.
-2. Exporta tus propias cookies de YouTube en formato Netscape `cookies.txt` mediante una herramienta fiable.
-3. Guarda el archivo en una ubicación privada, fuera del repositorio (por ejemplo `~/.config/socialvault/cookies-youtube.txt`).
-4. Configura `youtube_cookies_file` en `config/settings.json` con la ruta absoluta.
-5. Reinicia SocialVault.
 
-Las cookies equivalen a credenciales de sesión: no las compartas, no las publiques, no las incluyas en capturas y no las añadas a Git. Si sospechas que se han filtrado, cierra las sesiones de Google y genera unas nuevas. Puedes desactivar esta función poniendo `youtube_cookies_file` a `null`.
-
-## Pausas y protección ante límites
-
-SocialVault espera de forma aleatoria entre 15 y 45 segundos entre descargas (configurable en el instalador). Si yt-dlp detecta HTTP 429/throttling, se detiene toda la cola y aplica un backoff progresivo persistente: 5, 15, 30 y 120 minutos. Después reanuda automáticamente las tareas pendientes. No rota IP, no usa Tor ni fuerza reintentos durante el bloqueo.
-
-## Webhooks y actualizaciones automáticas
-
-En `setup.py` puedes elegir un webhook único o tres separados: descargas, actualizaciones y errores/advertencias. Los webhooks y el token del bot se guardan en `.env`; nunca publiques ese archivo.
-
-Si activas las actualizaciones automáticas, SocialVault consulta PyPI periódicamente. Cuando detecta una versión nueva envía **un aviso** con la versión instalada, la nueva versión disponible y la hora prevista. La actualización se ejecuta automáticamente a las **03:00 o 04:00**, según lo elegido en el instalador, usando la hora local del equipo. Si detecta una versión después de esa hora, la programa para la siguiente madrugada. Al terminar envía otro aviso con la versión anterior y la nueva instalada. No hay botón de actualización manual ni menciones `@everyone`.
-
-La actualización espera a que termine cualquier descarga o consulta en curso. El estado de una actualización pendiente se conserva en `config/ytdlp_update_state.json`, por lo que no se pierde si reinicias SocialVault antes de la hora programada.
-
-## Frecuencia de comprobación
-
-El intervalo del programador y el intervalo mínimo por canal son independientes. Por defecto, aunque el programador despierte cada cinco minutos, cada perfil se consulta como máximo una vez cada quince minutos. Puedes cambiarlo en el instalador mediante «Intervalo mínimo entre consultas a cada canal». `--check-now` fuerza una comprobación inmediata.
-
-## Reintentos de descargas fallidas
-
-Cuando no se puede descargar una publicación por un error que no sea un límite explícito de la plataforma, SocialVault deja una advertencia en el log y en el webhook de errores/advertencias. El aviso incluye creador, publicación, motivo, número de intento y cuánto falta para el siguiente reintento (también muestra la hora aproximada). La espera predeterminada es de 5 minutos tras el primer fallo, 15 minutos tras el segundo y, desde el tercero, aumenta en tramos de 15 minutos (30, 45, 60... minutos) hasta alcanzar 2 horas. Una vez alcanzadas las 2 horas, continúa reintentando cada 2 horas. Por defecto no hay límite de intentos; para establecer uno, configura `download_retry_max_attempts` en `config/settings.json` (0 significa ilimitado).
+- **Restaurar una copia:** detén el servicio y ejecuta `.venv/bin/python scripts/restore_backup.py backups/socialvault-FECHA.sqlite3`. La restauración pide confirmación y conserva la base de datos anterior. Consulta [la guía de instalación](docs/INSTALLATION.md#restaurar-una-copia-de-seguridad).

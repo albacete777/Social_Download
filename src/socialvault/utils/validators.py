@@ -8,6 +8,11 @@ PLATFORM_DOMAINS = {
     "instagram": {"instagram.com", "www.instagram.com"},
     "tiktok": {"tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"},
 }
+_WINDOWS_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
 
 
 def detect_platform(url: str) -> str:
@@ -24,17 +29,32 @@ def detect_platform(url: str) -> str:
 def validate_channel_url(url: str) -> tuple[str, str]:
     platform = detect_platform(url)
     parsed = urlparse(url.strip())
-    if platform == "youtube" and not any(x in parsed.path for x in ("/@", "/channel/", "/c/", "/user/", "/")):
-        raise ValueError("No parece una URL de canal de YouTube.")
-    if platform == "instagram" and parsed.path.strip("/") in {"", "accounts", "explore"}:
-        raise ValueError("Se necesita una URL de perfil de Instagram.")
-    if platform == "tiktok" and not parsed.path.strip("/").startswith("@"):
-        raise ValueError("Se necesita una URL de perfil de TikTok.")
+    parts = [part for part in parsed.path.split("/") if part]
+
+    if platform == "youtube":
+        valid_handle = bool(parts and parts[0].startswith("@") and len(parts[0]) > 1)
+        valid_legacy = bool(
+            len(parts) >= 2
+            and parts[0] in {"channel", "c", "user"}
+            and parts[1]
+        )
+        if not (valid_handle or valid_legacy):
+            raise ValueError("Se necesita una URL de canal de YouTube (/@usuario, /channel/ID, /c/nombre o /user/nombre).")
+
+    if platform == "instagram":
+        reserved = {"accounts", "explore", "p", "reel", "reels", "stories", "direct"}
+        if len(parts) != 1 or parts[0].lower() in reserved:
+            raise ValueError("Se necesita una URL de perfil de Instagram, no una publicación o sección.")
+
+    if platform == "tiktok":
+        if len(parts) != 1 or not parts[0].startswith("@") or len(parts[0]) < 2:
+            raise ValueError("Se necesita una URL de perfil de TikTok, no un vídeo individual.")
+
     return platform, url.strip()
 
 
 def normalize_title(value: str | None) -> str | None:
-    """Decodifica entidades HTML y normaliza texto antes de crear nombres."""
+    """Decode HTML entities and normalize Unicode without losing valid title text."""
     if value is None:
         return None
     text = html.unescape(str(value))
@@ -44,7 +64,14 @@ def normalize_title(value: str | None) -> str | None:
 
 
 def safe_filename(value: str, max_length: int = 120) -> str:
+    """Create a portable single path component with a UTF-8 byte limit."""
     value = normalize_title(value) or ""
-    # La expresión solo elimina controles ASCII reales, no texto literal como x69.
-    value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value).strip(" .")
-    return (value or "sin_titulo")[:max_length]
+    value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value)
+    value = re.sub(r"\s+", " ", value).strip(" .")
+    limit = max(1, int(max_length))
+    value = value.encode("utf-8")[:limit].decode("utf-8", "ignore").rstrip(" .")
+    if not value:
+        value = "sin_titulo"
+    if value.split(".", 1)[0].upper() in _WINDOWS_RESERVED:
+        value = f"_{value}"
+    return value

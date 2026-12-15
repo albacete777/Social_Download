@@ -17,18 +17,22 @@ class YtDlpUpdateBot:
     """Detecta versiones nuevas y actualiza yt-dlp automáticamente durante la madrugada."""
 
     def __init__(self, token, channel_id, interval=21600, operation_lock=None,
-                 update_hour=3, state_path="config/ytdlp_update_state.json"):
+                 update_hour=3, state_path="config/ytdlp_update_state.json", shared_client=None):
         self.token, self.channel_id = token, int(channel_id)
         self.interval = max(3600, int(interval))
         self.update_hour = int(update_hour) if int(update_hour) in (3, 4) else 3
         self.state_path = Path(state_path)
         self.logger = logging.getLogger("socialvault.discord_updates")
-        self.client = discord.Client(intents=discord.Intents.none())
+        self.shared_client = shared_client is not None
+        self.client = shared_client or discord.Client(intents=discord.Intents.none())
         self.thread = None
         self._watch_task = None
         self.operation_lock = operation_lock or threading.Lock()
         self.pending = self._load_state()
-        self.client.event(self.on_ready)
+        if self.shared_client:
+            self.client.add_listener(self._on_shared_ready, "on_ready")
+        else:
+            self.client.event(self.on_ready)
 
     def _load_state(self):
         try:
@@ -80,10 +84,23 @@ class YtDlpUpdateBot:
             self.logger.exception("No se pudo enviar el aviso al canal de Discord.")
             return False
 
+    def _start_watch(self):
+        if self._watch_task is None or self._watch_task.done():
+            self._watch_task = asyncio.create_task(self._watch())
+
     async def on_ready(self):
         self.logger.info("Bot de actualizaciones Discord conectado.")
-        if self._watch_task is None:
-            self._watch_task = asyncio.create_task(self._watch())
+        self._start_watch()
+
+    async def _on_shared_ready(self):
+        self.logger.info("Comprobador de yt-dlp conectado al bot de control compartido.")
+        self._start_watch()
+
+    async def _stop_watch(self):
+        if self._watch_task and not self._watch_task.done():
+            self._watch_task.cancel()
+            await asyncio.gather(self._watch_task, return_exceptions=True)
+        self._watch_task = None
 
     async def _detect_update(self):
         current = version("yt-dlp")
@@ -179,12 +196,30 @@ class YtDlpUpdateBot:
     def start(self):
         if not self.token or not self.channel_id:
             return False
+        if self.shared_client:
+            # The control bot owns the Gateway connection; its on_ready listener
+            # starts this watch task without opening a second session with the token.
+            return True
+
         def runner():
-            asyncio.run(self.client.start(self.token))
+            try:
+                asyncio.run(self.client.start(self.token))
+            except Exception:
+                self.logger.exception("El bot de actualizaciones Discord se ha detenido.")
+
         self.thread = threading.Thread(target=runner, name="socialvault-discord-updater", daemon=True)
         self.thread.start()
         return True
 
     def close(self):
-        if self.client.is_ready():
+        if self.shared_client:
+            loop = getattr(self.client, "loop", None)
+            if loop and not loop.is_closed():
+                future = asyncio.run_coroutine_threadsafe(self._stop_watch(), loop)
+                try:
+                    future.result(timeout=3)
+                except Exception:
+                    self.logger.exception("No se pudo detener ordenadamente el comprobador de yt-dlp.")
+            return
+        if self.client.is_ready() and self.client.loop:
             asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)

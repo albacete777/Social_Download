@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SocialVault Library</title>
+<style>
+:root{color-scheme:dark;--bg:#0d0f12;--panel:#171a20;--panel2:#20242c;--line:#2b303a;--muted:#9ba3b2;--text:#f4f6fa;--accent:#8b9cff;--radius:16px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+button,input{font:inherit}button{cursor:pointer;color:inherit;border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:10px 15px}
+button.active{background:#29345f;border-color:#6679e8}button:hover{border-color:#7c8df2}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:18px;padding:14px 22px;background:#101216ed;backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.brand{font-weight:800;letter-spacing:.2px;font-size:19px;white-space:nowrap}.brand span{color:var(--accent)}
+.search{flex:1;max-width:620px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:11px 16px;color:var(--text);min-width:80px}select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:9px 12px}
+#choose{white-space:nowrap}.layout{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:calc(100vh - 65px)}
+aside{padding:22px 14px;border-right:1px solid var(--line);background:#111419}.aside-title{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1.2px;margin:12px 10px}
+.nav{display:flex;flex-direction:column;gap:6px}.nav button{border:0;border-radius:10px;text-align:left;background:transparent}.nav button.active{background:#252b3b}
+main{padding:25px clamp(16px,3vw,42px);min-width:0}.hero{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:24px}.hero h1{font-size:clamp(25px,3vw,36px);margin:0 0 5px}.muted{color:var(--muted)}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px}.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;cursor:pointer;transition:transform .15s,border-color .15s}.card:hover{transform:translateY(-2px);border-color:#6577d9}
+.thumb{aspect-ratio:16/10;background:#242a35;display:grid;place-items:center;overflow:hidden}.thumb img,.thumb video{width:100%;height:100%;object-fit:cover}.card-info{padding:12px 13px;position:relative;padding-right:48px}.favorite-btn{position:absolute;right:10px;bottom:10px;padding:4px 9px;border:0;background:transparent;color:#f5ce66;font-size:20px}.card-title{font-weight:650;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.meta{font-size:12px;color:var(--muted);margin-top:7px}
+.empty{border:1px dashed #414957;border-radius:var(--radius);padding:48px 20px;text-align:center;color:var(--muted);max-width:720px;margin:35px auto}.empty h2{color:var(--text)}
+#player{position:fixed;inset:0;background:#050608ed;z-index:20;display:none;align-items:center;justify-content:center;padding:24px}.player-box{width:min(1100px,100%);max-height:92vh;background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:auto;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,.8fr)}.player-media{background:#050608;display:grid;place-items:center;min-height:300px}.player-media video,.player-media img{max-width:100%;max-height:82vh}.player-info{padding:24px}.player-info h2{margin-top:32px}.close{float:right}.media-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.media-list button{font-size:12px}.player-nav{display:flex;gap:8px;margin-top:18px}.player-nav button{flex:1}.mode-tiktok #player .player-box{grid-template-columns:minmax(0,1fr) 300px}.mode-tiktok #player .player-media video{height:82vh;max-width:100%;aspect-ratio:9/16;object-fit:contain}
+#folderInput{display:none}.pill{font-size:11px;border:1px solid var(--line);padding:3px 8px;border-radius:999px;color:var(--muted)}
+body.mode-tiktok .grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+body.mode-instagram .thumb{aspect-ratio:1/1}
+body.mode-tiktok .thumb{aspect-ratio:9/16;max-height:72vh}
+.tiktok-feed{display:flex;flex-direction:column;align-items:center;gap:22px}
+.global-results .global-tiktok-card .thumb{aspect-ratio:9/16}
+.global-results .global-instagram-card .thumb{aspect-ratio:1/1}
+.tiktok-card{width:min(100%,560px);display:grid;grid-template-columns:minmax(0,1fr) 170px}
+.tiktok-card .thumb{min-height:320px;background:#050608}
+.tiktok-card .thumb video{object-fit:contain}
+.tiktok-card .card-info{display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
+@media(max-width:560px){.tiktok-card{grid-template-columns:minmax(0,1fr) 112px}.tiktok-card .thumb{min-height:260px}.tiktok-card .card-info{padding:9px 8px}.tiktok-card .meta{font-size:10px}}
+@media(max-width:760px){header{flex-wrap:wrap;padding:12px}.brand{font-size:17px}.search{order:3;max-width:none;flex-basis:100%}.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.nav{flex-direction:row;overflow:auto}.aside-title{display:none}main{padding:18px 13px}.hero{align-items:start;flex-direction:column}.player-box{grid-template-columns:1fr}.player-info{padding:15px}.player-media video{max-height:55vh}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Social<span>Vault</span></div>
+  <input id="search" class="search" placeholder="Buscar vídeos, publicaciones o creadores…" aria-label="Buscar">
+  <button id="choose">＋ Elegir carpeta</button>
+  <input id="folderInput" type="file" webkitdirectory directory multiple>
+</header>
+<div class="layout">
+  <aside>
+    <div class="aside-title">Plataformas</div>
+    <nav class="nav" id="platformNav">
+      <button class="active" data-platform="youtube">▶ YouTube</button>
+      <button data-platform="instagram">◎ Instagram</button>
+      <button data-platform="tiktok">♪ TikTok</button>
+    </nav>
+    <div class="aside-title">Contenido</div>
+    <nav class="nav" id="typeNav">
+      <button class="active" data-type="all">Todo</button>
+      <button data-type="videos">Vídeos</button>
+      <button data-type="shorts">Shorts</button>
+      <button data-type="reels">Reels</button>
+      <button data-type="publicaciones">Publicaciones</button>
+    </nav>
+    <div class="aside-title">Biblioteca</div>
+    <div class="muted" id="libraryInfo" style="padding:0 10px;font-size:12px">Selecciona la carpeta raíz de tu biblioteca.</div>
+  </aside>
+  <main>
+    <section class="hero">
+      <div><h1 id="pageTitle">YouTube</h1><div class="muted" id="subtitle">Tu biblioteca de vídeos y Shorts</div></div>
+      <span class="pill" id="count">0 publicaciones</span>
+    </section>
+    <div class="toolbar" id="creatorFilters"></div>
+    <section id="content"></section>
+  </main>
+</div>
+<div id="player" role="dialog" aria-modal="true">
+  <div class="player-box">
+    <div class="player-media" id="playerMedia"></div>
+    <div class="player-info">
+      <button class="close" id="closePlayer">Cerrar ✕</button>
+      <h2 id="playerTitle"></h2>
+      <div class="muted" id="playerMeta"></div>
+      <p id="playerDescription"></p>
+      <a id="originalLink" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Abrir publicación original ↗</a>
+      <div class="media-list" id="mediaList"></div>
+      <div class="player-nav"><button id="prevItem">← Anterior</button><button id="nextItem">Siguiente →</button></div>
+    </div>
+  </div>
+</div>
+<script>
+const VIDEO_EXT=new Set([".mp4",".m4v",".mov",".mkv",".webm",".avi"]);
+const IMAGE_EXT=new Set([".jpg",".jpeg",".png",".webp",".gif"]);
+function readFavorites(){try{return new Set(JSON.parse(localStorage.getItem("socialvault-favorites")||"[]"))}catch(_){return new Set()}}
+let items=[],visibleItems=[],activePlatform="youtube",activeType="all",activeCreator="all",objectUrls=[],currentIndex=-1,favorites=readFavorites(),favoritesOnly=false,autoplayEnabled=false,feedObserver=null,dateRange="all",statusFilter="all";
+function favoriteKey(item){return [item.platform,item.creator,item.id||item.folder||item.title].join("|")}
+function isFavorite(item){return favorites.has(favoriteKey(item))}
+function statusLabel(status){return ({DOWNLOADED:"Descargado",DONE:"Descargado",QUEUED:"En cola",DOWNLOADING:"Descargando",RETRY_WAIT:"Reintentando",FAILED:"Fallido",PAUSED:"Pausado",OMITTED:"Omitido",SKIPPED:"Omitido"})[status]||"Descargado"}
+function toggleFavorite(item){
+ const key=favoriteKey(item);
+ if(favorites.has(key))favorites.delete(key);else favorites.add(key);
+ try{localStorage.setItem("socialvault-favorites",JSON.stringify([...favorites]))}catch(_){}
+ render();
+}
+const $=id=>document.getElementById(id);
+function ext(name){return name.slice(name.lastIndexOf(".")).toLowerCase()}
+function releaseUrls(){objectUrls.forEach(URL.revokeObjectURL);objectUrls=[]}
+function setMode(){document.body.className="mode-"+activePlatform}
+function updateNav(){
+ document.querySelectorAll("[data-platform]").forEach(b=>b.classList.toggle("active",b.dataset.platform===activePlatform));
+ document.querySelectorAll("[data-type]").forEach(b=>b.classList.toggle("active",b.dataset.type===activeType));
+ setMode();
+ $("pageTitle").textContent=$("search").value.trim()?"Resultados globales":{youtube:"YouTube",instagram:"Instagram",tiktok:"TikTok"}[activePlatform];
+ $("subtitle").textContent=$("search").value.trim()?"Búsqueda en todas las plataformas":{youtube:"Vídeos y Shorts de tu biblioteca",instagram:"Reels y publicaciones guardadas",tiktok:"Vídeos verticales guardados"}[activePlatform];
+ const available=activePlatform==="youtube"?["all","videos","shorts"]:activePlatform==="instagram"?["all","reels","publicaciones"]:["all","videos"];
+ document.querySelectorAll("[data-type]").forEach(b=>b.hidden=!available.includes(b.dataset.type));
+}
+function makeCard(item){
+ const card=document.createElement("article");card.className="card";
+ const thumb=document.createElement("div");thumb.className="thumb";
+ const first=item.media?.[0];
+ if(item.thumbnail_url){const img=document.createElement("img");img.src=item.thumbnail_url;img.loading="lazy";thumb.append(img)}
+ else if(first){const node=first.kind==="image"?document.createElement("img"):document.createElement("video");node.src=first.url;node.muted=true;node.preload="metadata";if(item.platform==="tiktok"&&node.tagName==="VIDEO"){node.controls=true;node.playsInline=true;node.loop=autoplayEnabled;node.addEventListener("click",event=>event.stopPropagation())}thumb.append(node)}
+ else thumb.textContent=statusLabel(item.status);
+ const info=document.createElement("div");info.className="card-info";
+ const title=document.createElement("div");title.className="card-title";title.textContent=item.title||"Sin título";
+ const meta=document.createElement("div");meta.className="meta";meta.textContent=item.creator+" · "+item.platform+" · "+item.content_type+" · "+(item.media?.length||0)+" archivo(s) · "+statusLabel(item.status);
+ const favorite=document.createElement("button");favorite.className="favorite-btn";favorite.textContent=isFavorite(item)?"★":"☆";favorite.title=isFavorite(item)?"Quitar de favoritos":"Añadir a favoritos";favorite.onclick=event=>{event.stopPropagation();toggleFavorite(item)};
+ info.append(title,meta,favorite);card.append(thumb,info);card.onclick=()=>openItem(item);return card;
+}
+function render(){
+ updateNav();
+ const q=$("search").value.trim().toLocaleLowerCase();
+ const dateOf=item=>{
+  const raw=String(item.published_at||"");
+  const normalized=/^\d{8}$/.test(raw)?raw.slice(0,4)+"-"+raw.slice(4,6)+"-"+raw.slice(6,8):raw;
+  const parsed=new Date(normalized);return Number.isNaN(parsed.getTime())?null:parsed;
+ };
+ const dateMatches=item=>{
+  if(dateRange==="all")return true;
+  const published=dateOf(item);if(!published)return false;
+  const age=(Date.now()-published.getTime())/86400000;
+  if(dateRange==="older")return age>365;
+  const days=Number(dateRange);return age>=0&&age<=days;
+ };
+ const filtered=items.filter(item=>q||item.platform===activePlatform)
+  .filter(item=>activeType==="all"||item.content_type===activeType)
+  .filter(item=>activeCreator==="all"||item.creator===activeCreator)
+  .filter(item=>!favoritesOnly||isFavorite(item))
+  .filter(item=>statusFilter==="all"||(statusFilter==="downloaded"?["DOWNLOADED","DONE"].includes(item.status||"DOWNLOADED"):item.status===statusFilter))
+  .filter(dateMatches)
+  .filter(item=>!q||[item.title,item.creator,item.description,item.id,item.platform,item.content_type,item.original_url,item.error].join(" ").toLocaleLowerCase().includes(q));
+ visibleItems=filtered;
+ $("count").textContent=filtered.length+" publicaciones";
+ const creators=[...new Set(items.filter(i=>q||i.platform===activePlatform).map(i=>i.creator))].sort();
+ $("creatorFilters").replaceChildren();
+ const dateSelect=document.createElement("select");dateSelect.setAttribute("aria-label","Filtrar por fecha");dateSelect.innerHTML="<option value='all'>Cualquier fecha</option><option value='7'>Últimos 7 días</option><option value='30'>Últimos 30 días</option><option value='365'>Último año</option><option value='older'>Más de un año</option>";dateSelect.value=dateRange;dateSelect.onchange=()=>{dateRange=dateSelect.value;render()};$("creatorFilters").append(dateSelect);
+ const statusSelect=document.createElement("select");statusSelect.setAttribute("aria-label","Filtrar por estado");statusSelect.innerHTML="<option value='all'>Todos los estados</option><option value='downloaded'>Descargados</option><option value='QUEUED'>En cola</option><option value='DOWNLOADING'>Descargando</option><option value='RETRY_WAIT'>Reintentando</option><option value='FAILED'>Fallidos</option><option value='PAUSED'>Pausados</option><option value='OMITTED'>Omitidos</option>";statusSelect.value=statusFilter;statusSelect.onchange=()=>{statusFilter=statusSelect.value;render()};$("creatorFilters").append(statusSelect);
+ const favoriteFilter=document.createElement("button");favoriteFilter.textContent="☆ Favoritos";favoriteFilter.classList.toggle("active",favoritesOnly);favoriteFilter.onclick=()=>{favoritesOnly=!favoritesOnly;render()};$("creatorFilters").append(favoriteFilter);
+ if(activePlatform==="tiktok"&&!q){const autoplay=document.createElement("button");autoplay.textContent="Reproducción automática: "+(autoplayEnabled?"Sí":"No");autoplay.classList.toggle("active",autoplayEnabled);autoplay.disabled=!("IntersectionObserver" in window);autoplay.onclick=()=>{autoplayEnabled=!autoplayEnabled;render()};$("creatorFilters").append(autoplay)}
+ const all=document.createElement("button");all.textContent="Todos los creadores";all.classList.toggle("active",activeCreator==="all");all.onclick=()=>{activeCreator="all";render()};$("creatorFilters").append(all);
+ creators.forEach(name=>{const b=document.createElement("button");b.textContent=name;b.classList.toggle("active",activeCreator===name);b.onclick=()=>{activeCreator=name;render()};$("creatorFilters").append(b)});
+ const content=$("content");content.replaceChildren();
+ if(!filtered.length){if(feedObserver){feedObserver.disconnect();feedObserver=null}const empty=document.createElement("div");empty.className="empty";const heading=items.length?"No hay resultados":"Tu biblioteca está vacía";const message=items.length?"Cambia los filtros o quita el filtro de favoritos.":"Elige la carpeta raíz que contiene las carpetas de los creadores para cargarla aquí.";empty.innerHTML="<h2>"+heading+"</h2><p>"+message+"</p><button id='emptyChoose'>Elegir carpeta</button>";content.append(empty);$("emptyChoose").onclick=chooseFolder;return}
+ const tiktokFeed=activePlatform==="tiktok"&&!q;
+ const grid=document.createElement("div");grid.className=tiktokFeed?"tiktok-feed":(q?"grid global-results":"grid");
+ filtered.forEach(item=>{const card=makeCard(item);if(tiktokFeed)card.classList.add("tiktok-card");else if(q&&item.platform==="tiktok")card.classList.add("global-tiktok-card");else if(q&&item.platform==="instagram")card.classList.add("global-instagram-card");grid.append(card)});content.append(grid);
+ if(feedObserver){feedObserver.disconnect();feedObserver=null}
+ if(tiktokFeed&&autoplayEnabled&&"IntersectionObserver" in window){
+  feedObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target;if(entry.isIntersecting&&entry.intersectionRatio>=0.6)video.play().catch(()=>{});else video.pause()}),{threshold:[0,0.6]});
+  grid.querySelectorAll("video").forEach(video=>feedObserver.observe(video));
+ }
+}
+function safeExternalUrl(value){
+ try{const url=new URL(value);return ["http:","https:"].includes(url.protocol)?url.href:""}catch(_){return ""}
+}
+function openItem(item){
+ currentIndex=visibleItems.indexOf(item);
+ $("playerTitle").textContent=item.title;$("playerMeta").textContent=item.creator+" · "+item.platform+" · "+item.content_type;
+ $("playerDescription").textContent=item.description||"";
+ const originalUrl=safeExternalUrl(item.original_url);$("originalLink").href=originalUrl||"#";$("originalLink").style.display=originalUrl?"inline":"none";
+ const media=$("playerMedia");media.replaceChildren();
+ const list=$("mediaList");list.replaceChildren();
+ (item.media||[]).forEach((m,index)=>{
+  const button=document.createElement("button");button.textContent="Archivo "+(index+1);button.onclick=()=>showMedia(m);list.append(button);
+  if(index===0)showMedia(m);
+ });
+ if(!item.media?.length){const notice=document.createElement("p");notice.className="muted";notice.textContent=item.error||"Esta publicación todavía no tiene archivos descargados.";media.append(notice)}
+ $("player").style.display="flex";
+}
+function showMedia(m){
+ const media=$("playerMedia");media.replaceChildren();
+ const node=m.kind==="image"?document.createElement("img"):document.createElement("video");
+ node.src=m.url;if(node.tagName==="VIDEO"){node.controls=true;node.autoplay=false;node.playsInline=true}
+ media.append(node);
+}
+function parseFolder(fileList){
+ releaseUrls();
+ const files=[...fileList].map(entry=>entry.file?entry:{file:entry,path:entry.webkitRelativePath||entry.name});
+ const metadata=new Map();
+ files.filter(entry=>ext(entry.file.name)===".json").forEach(entry=>{
+  metadata.set(entry.path.replace(/\.json$/i,""),entry.file);
+ });
+ const grouped=new Map();
+ files.forEach(entry=>{
+  const file=entry.file,relative=entry.path,extension=ext(file.name);
+  if(!VIDEO_EXT.has(extension)&&!IMAGE_EXT.has(extension))return;
+  const path=relative.split("/"),platformIndex=path.findIndex(p=>["youtube","instagram","tiktok"].includes(p));
+  if(platformIndex<1||platformIndex+2>=path.length)return;
+  const creator=path[platformIndex-1],platform=path[platformIndex],contentType=path[platformIndex+1],folder=path[platformIndex+2];
+  const valid=platform==="youtube"?["videos","shorts"]:platform==="instagram"?["reels","publicaciones"]:["videos"];
+  if(!valid.includes(contentType))return;
+  const key=[creator,platform,contentType,folder].join("|");
+  if(!grouped.has(key))grouped.set(key,{creator,platform,content_type:contentType,title:folder.replace(/\s+\[[^\]]+\]$/,""),id:(folder.match(/\[([^\]]+)\]$/)||[])[1]||"",description:"",original_url:"",status:"DOWNLOADED",published_at:"",media:[]});
+  const item=grouped.get(key),url=URL.createObjectURL(file);objectUrls.push(url);
+  if(file.name.toLowerCase()==="miniatura.jpg"){item.thumbnail_url=url;return;}
+  item.media.push({name:file.name,kind:IMAGE_EXT.has(extension)?"image":"video",url});
+  const sidecar=metadata.get(relative.replace(/\.[^.]+$/,""));
+  if(sidecar){sidecar.text().then(text=>{try{const data=JSON.parse(text);item.title=data.title||item.title;item.description=data.description||"";item.original_url=data.original_url||"";item.id=data.id||item.id;item.published_at=data.published_at||data.upload_date||"";render()}catch(_){}})}
+ });
+ items=[...grouped.values()].sort((a,b)=>a.title.localeCompare(b.title));
+ $("libraryInfo").textContent=items.length+" publicaciones · carpeta local";
+ activeCreator="all";render();
+}
+async function chooseFolder(){
+ if(window.showDirectoryPicker){
+  try{
+   const root=await window.showDirectoryPicker();
+   const entries=[];
+   async function walk(directory,prefix){
+    for await(const [name,handle] of directory.entries()){
+     if(handle.kind==="file")entries.push({file:await handle.getFile(),path:prefix+name});
+     else if(!name.startsWith("."))await walk(handle,prefix+name+"/");
+    }
+   }
+   await walk(root,root.name+"/");
+   parseFolder(entries);
+   return;
+  }catch(error){if(error?.name==="AbortError")return;}
+ }
+ $("folderInput").click();
+}
+$("choose").onclick=chooseFolder;
+$("folderInput").addEventListener("change",event=>{if(event.target.files?.length)parseFolder([...event.target.files].map(file=>({file,path:file.webkitRelativePath||file.name})))});
+$("search").addEventListener("input",render);
+$("platformNav").addEventListener("click",event=>{const button=event.target.closest("[data-platform]");if(!button)return;activePlatform=button.dataset.platform;activeType="all";activeCreator="all";render()});
+$("typeNav").addEventListener("click",event=>{const button=event.target.closest("[data-type]");if(!button||button.hidden)return;activeType=button.dataset.type;render()});
+function moveItem(delta){
+ if(!visibleItems.length)return;
+ const next=currentIndex+delta;
+ if(next<0||next>=visibleItems.length)return;
+ openItem(visibleItems[next]);
+}
+$("prevItem").onclick=()=>moveItem(-1);
+$("nextItem").onclick=()=>moveItem(1);
+$("closePlayer").onclick=()=>$("player").style.display="none";
+document.addEventListener("keydown",event=>{
+ if($("player").style.display!=="flex"){
+  if(activePlatform==="tiktok"&&!$("search").value.trim()&&(event.key==="ArrowDown"||event.key==="ArrowUp")&&event.target!==$("search")){
+   const cards=[...document.querySelectorAll(".tiktok-card")];if(!cards.length)return;event.preventDefault();
+   const center=window.innerHeight/2;let index=cards.findIndex(card=>{const rect=card.getBoundingClientRect();return rect.top<=center&&rect.bottom>=center});
+   if(index<0)index=0;const next=Math.max(0,Math.min(cards.length-1,index+(event.key==="ArrowDown"?1:-1)));cards[next].scrollIntoView({behavior:"smooth",block:"center"});
+  }
+  return;
+ }
+ if(event.key==="Escape")$("player").style.display="none";
+ if(event.key==="ArrowRight"||event.key==="ArrowDown")moveItem(1);
+ if(event.key==="ArrowLeft"||event.key==="ArrowUp")moveItem(-1);
+});
+$("player").addEventListener("click",event=>{if(event.target===$("player"))$("player").style.display="none"});
+async function loadServerLibrary(){
+ try{
+  const healthResponse=await fetch("/api/health");
+  if(healthResponse.ok){
+   const health=await healthResponse.json();
+   if(health.storage_mounted===false){
+    items=[];$("libraryInfo").textContent=health.storage_error||"El disco externo no está montado; la biblioteca está temporalmente protegida.";render();return;
+   }
+  }
+  const response=await fetch("/api/library");if(!response.ok)return;
+  const data=await response.json();if(!Array.isArray(data.items))return;
+  items=data.items;$("libraryInfo").textContent=items.length+" publicaciones · biblioteca del servidor";render();
+ }catch(_){}
+}
+loadServerLibrary();render();
+</script>
+</body>
+</html>

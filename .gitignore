@@ -19,3 +19,18 @@ config/rate_limit_state.json
 
 # Estado temporal de actualizaciones programadas
 config/ytdlp_update_state.json
+
+# Bases de datos SQLite y archivos auxiliares
+*.sqlite3-*
+*.db-wal
+*.db-shm
+
+# Cookies de sesión de plataformas (nunca versionar)
+cookies/
+cookies*.txt
+cookie*.txt
+*cookie*.txt
+*.cookies
+
+# Single-instance runtime lock
+.socialvault.lock

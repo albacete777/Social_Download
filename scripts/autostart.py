@@ -12,7 +12,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MAIN = ROOT / "main.py"
-PYTHON = Path(sys.executable).resolve()
+def current_python() -> Path:
+    """Keep the virtualenv executable path instead of resolving its symlink."""
+    return Path(os.path.abspath(sys.executable))
+
+
+PYTHON = current_python()
 APP_NAME = "SocialVault"
 
 
