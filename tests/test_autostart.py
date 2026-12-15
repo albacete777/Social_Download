@@ -44,7 +44,7 @@ def test_linux_service_installation_reports_systemd_failure(tmp_path, monkeypatc
     monkeypatch.setattr(autostart, "linux_service_file", lambda: target)
 
     def fake_run(command):
-        if command[-2:] == ["enable", "--now", "socialvault.service"]:
+        if command[-3:] == ["enable", "--now", "socialvault.service"]:
             return subprocess.CompletedProcess(command, 1, "", "user systemd unavailable")
         return subprocess.CompletedProcess(command, 0, "", "")
 
