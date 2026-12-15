@@ -158,3 +158,26 @@ def test_custom_ytdlp_options_cannot_override_private_staging_or_resume_safety(t
     assert options["format"] != "worst"
     assert Path(result["path"]).is_file()
     assert not (tmp_path / "outside").exists()
+
+
+class ProgressHookYoutubeDL(FakeYoutubeDL):
+    def extract_info(self, url, download):
+        info = super().extract_info(url, download)
+        self.options["progress_hooks"][0]({"status": "downloading", "filename": str(self.output)})
+        return info
+
+
+def test_downloader_stops_when_in_progress_file_reaches_storage_limit(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(ytdlp_downloader, "YoutubeDL", ProgressHookYoutubeDL)
+    settings = {
+        "minimum_free_space_gb": 0,
+        "storage_limit_gb": 1 / (1024 ** 3),
+    }
+    with pytest.raises(RuntimeError, match="límite"):
+        ytdlp_downloader.YtDlpDownloader(settings).download(
+            "https://example.test/video", tmp_path, "post123", title="Title", platform="youtube"
+        )
+    assert list(tmp_path.glob(".socialvault-staging-*"))
+    assert not list(tmp_path.glob("Title [post123]"))
