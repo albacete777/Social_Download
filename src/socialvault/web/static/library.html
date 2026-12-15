@@ -167,11 +167,14 @@ function render(){
   grid.querySelectorAll("video").forEach(video=>feedObserver.observe(video));
  }
 }
+function safeExternalUrl(value){
+ try{const url=new URL(value);return ["http:","https:"].includes(url.protocol)?url.href:""}catch(_){return ""}
+}
 function openItem(item){
  currentIndex=visibleItems.indexOf(item);
  $("playerTitle").textContent=item.title;$("playerMeta").textContent=item.creator+" · "+item.platform+" · "+item.content_type;
  $("playerDescription").textContent=item.description||"";
- $("originalLink").href=item.original_url||"#";$("originalLink").style.display=item.original_url?"inline":"none";
+ const originalUrl=safeExternalUrl(item.original_url);$("originalLink").href=originalUrl||"#";$("originalLink").style.display=originalUrl?"inline":"none";
  const media=$("playerMedia");media.replaceChildren();
  const list=$("mediaList");list.replaceChildren();
  (item.media||[]).forEach((m,index)=>{
