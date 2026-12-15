@@ -33,6 +33,12 @@ console = Console()
 
 def acquire_instance_lock(lock_path=None):
     """Prevent a second SocialVault worker from processing the same queue."""
+    inherited_fd = os.environ.pop("SOCIALVAULT_LOCK_FD", None)
+    if inherited_fd is not None:
+        try:
+            return os.fdopen(int(inherited_fd), "a+")
+        except (OSError, ValueError):
+            pass
     path = Path(lock_path) if lock_path is not None else Path(__file__).resolve().parent / ".socialvault.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = path.open("a+")
@@ -337,6 +343,7 @@ def main():
                             "La nueva versión superó las pruebas y se reiniciará el servicio.",
                             category="updates",
                         )
+                preserve_instance_lock_for_exec(instance_lock)
                 os.execv(sys.executable, [sys.executable, *sys.argv])
             low = int(settings.get("download_pause_min_seconds", settings["download_pause_seconds"]))
             high = int(settings.get("download_pause_max_seconds", settings["download_pause_seconds"]))
