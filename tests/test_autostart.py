@@ -52,3 +52,11 @@ def test_linux_service_installation_reports_systemd_failure(tmp_path, monkeypatc
     import pytest
     with pytest.raises(RuntimeError, match="user systemd unavailable"):
         autostart.install_linux()
+
+
+
+def test_autostart_preserves_virtualenv_python_symlink(tmp_path, monkeypatch):
+    virtualenv_python = tmp_path / ".venv" / "bin" / "python"
+    virtualenv_python.parent.mkdir(parents=True)
+    monkeypatch.setattr(autostart.sys, "executable", str(virtualenv_python))
+    assert autostart.current_python() == virtualenv_python
