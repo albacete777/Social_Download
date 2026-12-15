@@ -137,7 +137,7 @@ def load_settings(path: str | Path = "config/settings.json") -> dict[str, Any]:
         or result["download_pause_min_seconds"] < 0
         or result["download_pause_max_seconds"] < result["download_pause_min_seconds"]
     ):
-        raise ConfigError("El intervalo de pausa de descargas debe contener enteros y ser válido.")
+        raise ConfigError("download_pause_min_seconds y download_pause_max_seconds deben ser enteros y formar un intervalo válido.")
     if type(result["max_retries"]) is not int or result["max_retries"] < 0:
         raise ConfigError("max_retries debe ser un entero >= 0.")
     if type(result["ytdlp_update_hour"]) is not int or result["ytdlp_update_hour"] not in {3, 4}:
