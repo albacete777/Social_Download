@@ -49,9 +49,13 @@ def test_updater_rollback_removes_only_new_untracked_code_and_restores_local_con
             stdout = " M config/settings.json\n"
         elif command[:2] == ["git", "restore"]:
             settings.write_text("TRACKED CONFIG", encoding="utf-8")
+        elif command[:2] == ["git", "fetch"]:
+            pass
         elif command[:3] == ["git", "checkout", "main"]:
             settings.write_text("UPDATED CONFIG", encoding="utf-8")
             new_file.write_text("new code", encoding="utf-8")
+        elif command[:3] == ["git", "checkout", "-f"]:
+            pass
         elif command[:3] == ["git", "reset", "--hard"]:
             pass
         elif command[:3] == ["git", "clean", "-fd"]:
